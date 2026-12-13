@@ -41,10 +41,6 @@ export const metadata: Metadata = {
     "home and kitchen Tanzania",
   ],
 
-  alternates: {
-    canonical: "https://gamoraonline.co.tz",
-  },
-
   robots: {
     index: true,
     follow: true,

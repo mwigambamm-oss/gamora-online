@@ -2537,6 +2537,7 @@ export default function HomePage() {
           <a href="/all-products" className="block whitespace-nowrap !text-[#26332C] text-[8px] leading-3 hover:!text-[#374151] sm:text-xs">Shop All Products</a>
           <a href="/login" className="block whitespace-nowrap !text-[#26332C] text-[8px] leading-3 hover:!text-[#374151] sm:text-xs">Login</a>
           <a href="/register" className="block whitespace-nowrap !text-[#26332C] text-[8px] leading-3 hover:!text-[#374151] sm:text-xs">Sign Up</a>
+          <a href="/become-a-seller" className="block whitespace-nowrap font-semibold !text-[#0F766E] text-[8px] leading-3 hover:!text-[#0D6B63] sm:text-xs">Become a Seller</a>
           <a href="/help" className="block whitespace-nowrap !text-[#26332C] text-[8px] leading-3 hover:!text-[#374151] sm:text-xs">
             {language === "sw" ? "Jinsi ya Kuagiza" : "How to Buy"}
           </a>
@@ -2547,6 +2548,10 @@ export default function HomePage() {
 
           <a href="/terms" className="block !text-[#26332C] hover:!text-[#374151]">
             {language === "sw" ? "Masharti na Vigezo" : "Terms & Conditions"}
+          </a>
+
+          <a href="/about" className="block !text-[#26332C] hover:!text-[#374151]">
+            {language === "sw" ? "Kuhusu Sisi" : "About Us"}
           </a>
 
           <a href="/contact" className="block !text-[#26332C] hover:!text-[#374151]">

@@ -3,11 +3,14 @@
 import { FormEvent, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useRouter } from "next/navigation";
+import { useLanguage } from "@/components/providers/LanguageProvider";
 
 type Mode = "login" | "register" | "forgot";
 
 export default function AccountPage() {
   const router = useRouter();
+  const { language } = useLanguage();
+  const sw = language === "sw";
 
   const [mode, setMode] = useState<Mode>("login");
   const [firstName, setFirstName] = useState("");
@@ -82,17 +85,17 @@ export default function AccountPage() {
         !password ||
         !confirmPassword
       ) {
-        setMessage("Please fill in all fields.");
+        setMessage((sw ? "Tafadhali jaza sehemu zote." : "Please fill in all fields."));
         return;
       }
 
       if (password.length < 6) {
-        setMessage("Password must be at least 6 characters.");
+        setMessage((sw ? "Nenosiri lazima liwe na angalau herufi 6." : "Password must be at least 6 characters."));
         return;
       }
 
       if (password !== confirmPassword) {
-        setMessage("Passwords do not match.");
+        setMessage((sw ? "Manenosiri hayalingani." : "Passwords do not match."));
         return;
       }
 
@@ -122,7 +125,7 @@ export default function AccountPage() {
       }
 
       setMessage(
-        "Account created successfully. Check your email to confirm your account, then login."
+        (sw ? "Akaunti imefunguliwa. Angalia barua pepe yako kuthibitisha akaunti, kisha ingia." : "Account created successfully. Check your email to confirm your account, then login.")
       );
       setMode("login");
       setPassword("");
@@ -132,7 +135,7 @@ export default function AccountPage() {
 
     if (mode === "login") {
       if (!cleanEmail || !password) {
-        setMessage("Please enter your email and password.");
+        setMessage((sw ? "Tafadhali weka barua pepe na nenosiri." : "Please enter your email and password."));
         return;
       }
 
@@ -148,7 +151,7 @@ export default function AccountPage() {
       if (error) {
         setMessage(
           error.message === "Invalid login credentials"
-            ? "Email or password is incorrect."
+            ? (sw ? "Barua pepe au nenosiri si sahihi." : "Email or password is incorrect.")
             : error.message
         );
         return;
@@ -159,7 +162,7 @@ export default function AccountPage() {
     }
 
     if (!cleanEmail) {
-      setMessage("Please enter your email address.");
+      setMessage((sw ? "Tafadhali weka anuani yako ya barua pepe." : "Please enter your email address."));
       return;
     }
 
@@ -179,7 +182,7 @@ export default function AccountPage() {
     }
 
     setMessage(
-      "Password reset link sent. Check your email and follow the link to create a new password."
+      (sw ? "Kiungo cha kubadilisha nenosiri kimetumwa. Angalia barua pepe yako." : "Password reset link sent. Check your email and follow the link to create a new password.")
     );
   }
 
@@ -223,7 +226,7 @@ export default function AccountPage() {
 
             <div>
               <h1 className="text-lg font-semibold text-slate-900">
-                {fullName || "My GAMORA"}
+                {fullName || (sw ? "Akaunti Yangu ya GAMORA" : "My GAMORA")}
               </h1>
 
               <p className="mt-1 text-xs text-slate-500">
@@ -288,18 +291,18 @@ export default function AccountPage() {
 
           <h1 className="mt-6 text-xl font-medium text-slate-800">
             {mode === "login"
-              ? "Login"
+              ? (sw ? "Ingia" : "Login")
               : mode === "register"
-                ? "Create Account"
-                : "Recover Password"}
+                ? (sw ? "Fungua Akaunti" : "Create Account")
+                : (sw ? "Rejesha Nenosiri" : "Recover Password")}
           </h1>
 
           <p className="mt-2 text-sm text-slate-500">
             {mode === "login"
-              ? "Login to your GAMORA ONLINE account."
+              ? (sw ? "Ingia kwenye akaunti yako ya GAMORA ONLINE." : "Login to your GAMORA ONLINE account.")
               : mode === "register"
-                ? "Create your GAMORA ONLINE account and start shopping."
-                : "Enter your email to receive a password reset link."}
+                ? (sw ? "Fungua akaunti yako ya GAMORA ONLINE na uanze kununua." : "Create your GAMORA ONLINE account and start shopping.")
+                : (sw ? "Weka barua pepe yako ili upokee kiungo cha kubadilisha nenosiri." : "Enter your email to receive a password reset link.")}
           </p>
         </div>
 
@@ -314,7 +317,7 @@ export default function AccountPage() {
                 type="text"
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
-                placeholder="First name"
+                placeholder={sw ? "Jina la kwanza" : "First name"}
                 autoComplete="given-name"
                 className="mt-2 w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:border-sky-600"
               />
@@ -327,7 +330,7 @@ export default function AccountPage() {
                 type="text"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
-                placeholder="Last name"
+                placeholder={sw ? "Jina la ukoo" : "Last name"}
                 autoComplete="family-name"
                 className="mt-2 w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:border-sky-600"
               />
@@ -342,7 +345,7 @@ export default function AccountPage() {
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email address"
+            placeholder={sw ? "Anuani ya barua pepe" : "Email address"}
             autoComplete="email"
             required
             className="mt-2 w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:border-sky-600"
@@ -358,7 +361,7 @@ export default function AccountPage() {
                 type="password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password"
+                placeholder={sw ? "Nenosiri" : "Password"}
                 autoComplete={
                   mode === "register" ? "new-password" : "current-password"
                 }
@@ -377,7 +380,7 @@ export default function AccountPage() {
                 type="password"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Confirm password"
+                placeholder={sw ? "Thibitisha nenosiri" : "Confirm password"}
                 autoComplete="new-password"
                 className="mt-2 w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:border-sky-600"
               />
@@ -397,15 +400,15 @@ export default function AccountPage() {
           >
             {submitting
               ? mode === "login"
-                ? "Logging in..."
+                ? (sw ? "Inaingia..." : "Logging in...")
                 : mode === "register"
-                  ? "Creating Account..."
-                  : "Sending..."
+                  ? (sw ? "Inafungua akaunti..." : "Creating Account...")
+                  : (sw ? "Inatuma..." : "Sending...")
               : mode === "login"
-                ? "Login"
+                ? (sw ? "Ingia" : "Login")
                 : mode === "register"
-                  ? "Create Account"
-                  : "Send Reset Link"}
+                  ? (sw ? "Fungua Akaunti" : "Create Account")
+                  : (sw ? "Tuma Kiungo cha Kubadilisha Nenosiri" : "Send Reset Link")}
           </button>
         </form>
 

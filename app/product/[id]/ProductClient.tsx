@@ -9,6 +9,7 @@ import { formatCurrency as baseFormatCurrency, type Currency } from "@/lib/curre
 import { useCurrencyRate } from "@/lib/hooks/useCurrencyRate";
 import { normalizeProductDescription } from "@/lib/specifications";
 import { useLanguage } from "@/components/providers/LanguageProvider";
+import { translateProductNameLocal, translateCategoryLocal } from "@/lib/translation/gamoraTranslator";
 
 type Product = {
   id: number;
@@ -59,17 +60,22 @@ export default function ProductPage({
   const router = useRouter();
   const { language } = useLanguage();
 
-  useEffect(() => {
-    console.log("GAMORA PRODUCT LANGUAGE:", language);
-  }, [language]);
   const t = (en: string, sw: string) => (language === "sw" ? sw : en);
 
   const [product, setProduct] = useState<Product | null>(initialProduct);
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
 
-  const displayName = product?.name;
+  const displayName = product
+    ? language === "sw"
+      ? product.name_sw || translateProductNameLocal(product.name)
+      : product.name
+    : "";
 
-  const displayCategory = product?.category;
+  const displayCategory = product
+    ? language === "sw"
+      ? product.category_sw || translateCategoryLocal(product.category || "")
+      : product.category
+    : "";
 
   const activeDescription =
     language === "sw"

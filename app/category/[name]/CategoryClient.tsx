@@ -6,6 +6,8 @@ import { getProducts, shuffleProducts, type Product } from "@/lib/products";
 import { formatCurrency } from "@/lib/currency";
 import { useCurrencyRate } from "@/lib/hooks/useCurrencyRate";
 import { useSelectedCurrency } from "@/lib/hooks/useSelectedCurrency";
+import { useLanguage } from "@/components/providers/LanguageProvider";
+import { translateCategoryLocal } from "@/lib/translation/gamoraTranslator";
 
 const SUBCATEGORY_RULES: Record<string, Record<string, string[]>> = {
   "Women's Fashion": {
@@ -203,6 +205,10 @@ export default function CategoryPage({
   categoryName: string;
 }) {
   const router = useRouter();
+  const { language } = useLanguage();
+  const isSwahili = language === "sw";
+  const translateLabel = (value: string) =>
+    isSwahili ? translateCategoryLocal(value) : value;
   const searchParams = useSearchParams();
   const subcategory = searchParams.get("subcategory") || "";
 
@@ -307,21 +313,29 @@ export default function CategoryPage({
 
             <div className="min-w-0">
               <h1 className="text-lg font-black text-slate-900 sm:text-xl">
-                {name}
+                {translateLabel(name)}
               </h1>
 
               <p className="text-xs text-slate-500">
-                {subcategory
-                  ? `Showing ${subcategory} products`
-                  : `Shop ${name} online in Tanzania`}
+                {isSwahili
+                  ? subcategory
+                    ? `Inaonyesha bidhaa za ${translateLabel(subcategory)}`
+                    : `Nunua ${translateLabel(name)} mtandaoni Tanzania`
+                  : subcategory
+                    ? `Showing ${subcategory} products`
+                    : `Shop ${name} online in Tanzania`}
               </p>
             </div>
           </div>
 
           <p className="mt-2 max-w-4xl text-[11px] leading-5 text-slate-500 sm:text-xs">
-            {subcategory
-              ? `Shop ${subcategory} in ${name} online in Tanzania. Browse available products, compare prices and find quality products from GAMORA ONLINE.`
-              : `Shop ${name} online in Tanzania with GAMORA ONLINE. Browse quality products, compare prices and find convenient online shopping options across Tanzania.`}
+            {isSwahili
+              ? subcategory
+                ? `Nunua ${translateLabel(subcategory)} katika ${translateLabel(name)} kupitia GAMORA ONLINE. Angalia bidhaa zilizopo na linganisha bei.`
+                : `Nunua ${translateLabel(name)} mtandaoni kupitia GAMORA ONLINE. Angalia bidhaa bora, linganisha bei na ufurahie huduma ya ununuzi mtandaoni Tanzania.`
+              : subcategory
+                ? `Shop ${subcategory} in ${name} online in Tanzania. Browse available products, compare prices and find quality products from GAMORA ONLINE.`
+                : `Shop ${name} online in Tanzania with GAMORA ONLINE. Browse quality products, compare prices and find convenient online shopping options across Tanzania.`}
           </p>
 
           {Object.keys(SUBCATEGORY_RULES[name] || {}).length > 0 && (
@@ -338,7 +352,7 @@ export default function CategoryPage({
                       : "bg-white text-slate-600 hover:bg-slate-200"
                   }`}
                 >
-                  All
+                  {isSwahili ? "Zote" : "All"}
                 </button>
 
                 {Object.keys(SUBCATEGORY_RULES[name] || {}).map((item) => (
@@ -356,7 +370,7 @@ export default function CategoryPage({
                         : "bg-white text-slate-600 hover:bg-slate-200"
                     }`}
                   >
-                    {item}
+                    {translateLabel(item)}
                   </button>
                 ))}
               </div>
@@ -402,7 +416,7 @@ export default function CategoryPage({
                     <button
                       type="button"
                       onClick={() => router.push(`/product/${item.id}`)}
-                      aria-label="Like product"
+                      aria-label={isSwahili ? "Penda bidhaa" : "Like product"}
                       className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[#555] shadow-sm transition hover:text-[#D00000]"
                     >
                       <svg
@@ -442,16 +456,16 @@ export default function CategoryPage({
                         href={`/product/${item.id}`}
                         className="line-clamp-2 text-[11px] font-semibold text-[#222222]"
                       >
-                        {item.name}
+                        {isSwahili ? item.name_sw || item.name : item.name}
                       </a>
 
                       <div className="mt-1 flex items-center justify-center gap-3 text-[8px] font-bold text-[#111111]">
                         <span>
-                          ❤️ {Math.max(200, Number(item.likes || 200))} Likes
+                          ❤️ {Math.max(200, Number(item.likes || 200))} {isSwahili ? "Zilizopendwa" : "Likes"}
                         </span>
 
                         <span>
-                          🛒 {Math.max(300, Number(item.orders_count || 300))} Ordered
+                          🛒 {Math.max(300, Number(item.orders_count || 300))} {isSwahili ? "Zilizoagizwa" : "Ordered"}
                         </span>
                       </div>
 
@@ -467,7 +481,7 @@ export default function CategoryPage({
                   onClick={() => router.push(`/product/${item.id}`)}
                   className="mx-auto mt-3 block w-[55%] rounded-lg bg-[#E30613] py-2 text-[11px] font-black text-white transition hover:bg-[#c9000b]"
                 >
-                  View Product
+                  {isSwahili ? "Angalia Bidhaa" : "View Product"}
                 </button>
               </div>
             ))}
@@ -475,7 +489,7 @@ export default function CategoryPage({
         ) : (
           <div className="rounded-2xl bg-white px-6 py-16 text-center shadow-sm">
             <p className="text-sm font-bold text-slate-700">
-              No products found in this category.
+              {isSwahili ? "Hakuna bidhaa zilizopatikana katika kundi hili." : "No products found in this category."}
             </p>
 
             <button
@@ -483,7 +497,7 @@ export default function CategoryPage({
               onClick={() => router.push("/")}
               className="mt-5 rounded-lg bg-[#E30613] px-6 py-3 text-xs font-black text-white"
             >
-              Continue Shopping
+              {isSwahili ? "Endelea Kununua" : "Continue Shopping"}
             </button>
           </div>
         )}

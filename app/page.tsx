@@ -1330,17 +1330,16 @@ export default function HomePage() {
         <div className="mx-auto hidden min-h-[70px] max-w-[1440px] items-center gap-4 px-3 sm:px-5 lg:flex lg:gap-6">
 
           <button
+            type="button"
             onClick={() => router.push("/")}
-            className="shrink-0 text-left"
+            aria-label="GAMORA ONLINE Home"
+            className="flex w-[155px] shrink-0 items-center justify-start xl:w-[180px]"
           >
-            <p className="text-[11px] font-black uppercase tracking-[0.18em] text-[#374151]">
-              Gamora Online
-            </p>
-            <p className="text-xs font-black bg-gradient-to-r from-[#087443] via-[#2B8A5A] to-[#6BAF87] bg-clip-text text-transparent">
-              {language === "sw"
-                ? "Soko lako la mtandaoni"
-                : "Your online marketplace"}
-            </p>
+            <img
+              src="/gamora-online-logo.png"
+              alt="GAMORA ONLINE"
+              className="h-auto w-full max-h-[58px] object-contain"
+            />
           </button>
 
           {/* DESKTOP QUICK NAV + SEARCH */}
@@ -1497,7 +1496,20 @@ export default function HomePage() {
 </div>
 
         {/* MOBILE HEADER */}
-        <div className="relative z-[9999999] w-full bg-[#E8F3ED] px-2 py-2 lg:hidden">
+        <div className="relative z-[9999999] w-full bg-[#E8F3ED] px-2 pb-2 pt-1 lg:hidden">
+          <button
+            type="button"
+            onClick={() => router.push("/")}
+            aria-label="GAMORA ONLINE Home"
+            className="mx-auto mb-1 flex w-[142px] items-center justify-center sm:w-[165px]"
+          >
+            <img
+              src="/gamora-online-logo.png"
+              alt="GAMORA ONLINE"
+              className="h-auto max-h-[48px] w-full object-contain"
+            />
+          </button>
+
           <div className="flex items-center gap-1.5">
 
             {/* SEARCH */}

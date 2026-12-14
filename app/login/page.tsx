@@ -3,9 +3,12 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import { useLanguage } from "@/components/providers/LanguageProvider";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { language } = useLanguage();
+  const tr = (en: string, sw: string) => language === "sw" ? sw : en;
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -54,37 +57,37 @@ export default function LoginPage() {
           </a>
 
           <h1 className="mt-6 text-xl font-medium text-slate-800">
-            Login
+            {tr("Login", "Ingia")}
           </h1>
 
           <p className="mt-2 text-sm text-slate-500">
-            Ingia kwenye akaunti yako ya GAMORA ONLINE.
+            {tr("Log in to your GAMORA ONLINE account.", "Ingia kwenye akaunti yako ya GAMORA ONLINE.")}
           </p>
         </div>
 
         <form onSubmit={login} className="mt-6">
           <label className="text-xs font-medium text-slate-700">
-            Email
+            {tr("Email", "Barua pepe")}
           </label>
 
           <input
             type="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            placeholder="Email address"
+            placeholder={tr("Email address", "Anwani ya barua pepe")}
             autoComplete="email"
             className="mt-2 w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:border-sky-600"
           />
 
           <label className="mt-4 block text-xs font-medium text-slate-700">
-            Password
+            {tr("Password", "Nenosiri")}
           </label>
 
           <input
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder="Password"
+            placeholder={tr("Password", "Nenosiri")}
             autoComplete="current-password"
             className="mt-2 w-full rounded-lg border px-3 py-2.5 text-sm outline-none focus:border-sky-600"
           />
@@ -94,7 +97,7 @@ export default function LoginPage() {
               href="/recover-password"
               className="text-xs text-sky-700 hover:underline"
             >
-              Forgot password?
+              {tr("Forgot password?", "Umesahau nenosiri?")}
             </a>
           </div>
 
@@ -109,20 +112,20 @@ export default function LoginPage() {
             disabled={loading}
             className="mt-5 w-full rounded-lg bg-sky-700 py-2.5 text-sm font-medium text-white disabled:opacity-60"
           >
-            {loading ? "Logging in..." : "Login"}
+            {loading ? tr("Logging in...", "Inaingia...") : tr("Login", "Ingia")}
           </button>
         </form>
 
         <div className="mt-5 border-t pt-5 text-center">
           <p className="text-xs text-slate-500">
-            Huna akaunti?
+            {tr("Don’t have an account?", "Huna akaunti?")}
           </p>
 
           <a
             href="/register"
             className="mt-2 inline-block text-sm font-medium text-sky-700 hover:underline"
           >
-            Create Account
+            {tr("Create Account", "Fungua akaunti")}
           </a>
         </div>
 
@@ -130,7 +133,7 @@ export default function LoginPage() {
           href="/"
           className="mt-5 block text-center text-xs text-slate-500 hover:text-slate-700"
         >
-          ← Rudi Dukani
+          {tr("← Back to Shop", "← Rudi Dukani")}
         </a>
       </div>
     </main>

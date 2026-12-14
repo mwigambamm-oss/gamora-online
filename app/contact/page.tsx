@@ -1,23 +1,12 @@
 "use client";
 
-import { useEffect } from "react";
+import { useLanguage } from "@/components/providers/LanguageProvider";
 
 import { useState } from "react";
 import { FaPhoneAlt, FaWhatsapp, FaEnvelope, FaMapMarkerAlt } from "react-icons/fa";
 
 export default function ContactPage() {
-  const [language, setLanguage] = useState<"sw" | "en">("sw");
-
-  useEffect(() => {
-    const savedLanguage = localStorage.getItem("gamora_language");
-
-    if (
-      savedLanguage === "sw" ||
-      savedLanguage === "en"
-    ) {
-      setLanguage(savedLanguage);
-    }
-  }, []);
+  const { language, setLanguage } = useLanguage();
 
   const sw = {
     back: "← Rudi Home",

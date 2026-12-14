@@ -1,23 +1,11 @@
 "use client";
 
-import { useEffect } from "react";
+import { useLanguage } from "@/components/providers/LanguageProvider";
 
-import { useState } from "react";
 import { FaTruck, FaMapMarkerAlt, FaRoute, FaShoppingCart } from "react-icons/fa";
 
 export default function DeliveryPage() {
-  const [language, setLanguage] = useState<"sw" | "en">("sw");
-
-  useEffect(() => {
-    const savedLanguage = localStorage.getItem("gamora_language");
-
-    if (
-      savedLanguage === "sw" ||
-      savedLanguage === "en"
-    ) {
-      setLanguage(savedLanguage);
-    }
-  }, []);
+  const { language, setLanguage } = useLanguage();
 
   const sw = {
     back: "← Rudi Home",

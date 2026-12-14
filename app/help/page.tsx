@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useLanguage } from "@/components/providers/LanguageProvider";
 
-type Language = "sw" | "en";
+import { useState } from "react";
 
 type FAQ = {
   question: string;
@@ -96,8 +96,7 @@ const faqEn: FAQ[] = [
 ];
 
 export default function HelpCenterPage() {
-  const [language, setLanguage] =
-    useState<Language>("sw");
+  const { language, setLanguage } = useLanguage();
 
   const [openIndex, setOpenIndex] =
     useState<number | null>(null);

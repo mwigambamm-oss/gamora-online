@@ -84,7 +84,7 @@ function RelatedProductCard({
   }, [product.id]);
 
   const displayName =
-product.name;
+    language === "sw" ? product.name_sw || product.name : product.name;
 
   return (
     <Link
@@ -110,7 +110,7 @@ product.name;
           />
         ) : (
           <span className="text-[10px] text-slate-400">
-            No Image
+            {language === "sw" ? "Hakuna Picha" : "No Image"}
           </span>
         )}
       </div>
@@ -135,10 +135,10 @@ product.name;
 
         <div className="mt-1 flex items-center justify-center gap-2 whitespace-nowrap text-[8px] text-slate-500 sm:text-[9px]">
           <span className="font-bold text-[#333]">
-            ❤️ {likes} Likes
+            ❤️ {likes} {language === "sw" ? "Zilizopendwa" : "Likes"}
           </span>
           <span className="font-bold text-[#333]">
-            🛒 {orders} Ordered
+            🛒 {orders} {language === "sw" ? "Zilizoagizwa" : "Ordered"}
           </span>
         </div>
 

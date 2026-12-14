@@ -741,7 +741,7 @@ return (
                     {selectedCard === "Revenue" && (
                       <div className="space-y-2">
                         {(data.orders || [])
-                          .filter((order: any) => order.status !== "Cancelled")
+                          .filter((order: any) => String(order.status || "").trim().toLowerCase() !== "cancelled")
                           .map((order: any) => (
                             <div
                               key={order.id}
@@ -764,7 +764,7 @@ return (
 
                         {(!data.orders ||
                           data.orders.filter(
-                            (order: any) => order.status !== "Cancelled"
+                            (order: any) => String(order.status || "").trim().toLowerCase() !== "cancelled"
                           ).length === 0) && (
                           <div className="py-6 text-center text-slate-500">
                             No revenue records found for this period.

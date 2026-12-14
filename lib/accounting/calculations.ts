@@ -58,7 +58,16 @@ export function calculateAccounting({
   expenses?: AccountingExpense[];
 }) {
   const validOrders = orders.filter(
-    (order) => order.status !== "Cancelled"
+    (order) =>
+      String(order.status || "").trim().toLowerCase() !== "cancelled"
+  );
+
+  const validOrderIds = new Set(
+    validOrders.map((order) => Number(order.id))
+  );
+
+  const validOrderItems = orderItems.filter(
+    (item) => validOrderIds.has(Number(item.order_id))
   );
 
   const productCostMap = new Map<number, number>();
@@ -96,7 +105,7 @@ export function calculateAccounting({
    * 1. Historical cost_price_at_sale
    * 2. Current products.cost_price
    */
-  const cogs = orderItems.reduce((sum, item) => {
+  const cogs = validOrderItems.reduce((sum, item) => {
     const historicalCost = Number(item.cost_price_at_sale || 0);
 
     const currentCost =
@@ -214,7 +223,7 @@ export function calculateAccounting({
     }
   >();
 
-  for (const item of orderItems) {
+  for (const item of validOrderItems) {
     const productId = Number(item.product_id || 0);
 
     if (!productId) continue;

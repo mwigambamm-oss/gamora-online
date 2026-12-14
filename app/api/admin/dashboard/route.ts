@@ -305,6 +305,20 @@ export async function GET(request: Request) {
     const expenses =
       expensesResult.data || [];
 
+    // Exclude items belonging to cancelled orders from sales data.
+    const validOrderIds = new Set(
+      orders
+        .filter(
+          (order: any) =>
+            String(order.status || "").trim().toLowerCase() !== "cancelled"
+        )
+        .map((order: any) => Number(order.id))
+    );
+
+    const validOrderItems = orderItems.filter(
+      (item: any) => validOrderIds.has(Number(item.order_id))
+    );
+
     /*
      * SINGLE ACCOUNTING ENGINE
      */
@@ -312,7 +326,7 @@ export async function GET(request: Request) {
 
     const accounting = calculateAccounting({
       orders,
-      orderItems,
+      orderItems: validOrderItems,
       products,
       payments,
       orderPayments,
@@ -340,7 +354,7 @@ export async function GET(request: Request) {
       )
       .slice(0, 50);
 
-    const dashboardOrderItems = orderItems.slice(0, 100);
+    const dashboardOrderItems = validOrderItems.slice(0, 100);
 
     const dashboardPayments = payments
       .slice()

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { getProducts } from "@/lib/products";
+import CurrencyPrice from "@/components/CurrencyPrice";
 
 export const revalidate = 3600;
 
@@ -40,7 +41,7 @@ export default async function AllProductsPage() {
               {product.category || "Shop online"}
             </p>
             <p className="text-sm">
-              TZS {Number(product.price || 0).toLocaleString("en-TZ")}
+              <CurrencyPrice amount={Number(product.price || 0)} />
             </p>
           </li>
         ))}

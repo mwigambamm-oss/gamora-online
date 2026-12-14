@@ -3,6 +3,9 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { formatCurrency } from "@/lib/currency";
+import { useCurrencyRate } from "@/lib/hooks/useCurrencyRate";
+import { useSelectedCurrency } from "@/lib/hooks/useSelectedCurrency";
 
 type Product = {
   id: number;
@@ -24,6 +27,8 @@ function RelatedProductCard({
   product: Product;
   language: "en" | "sw";
 }) {
+  const currency = useSelectedCurrency();
+  const usdToTzsRate = useCurrencyRate();
   const image = product.images?.[0] || product.image || "";
 
   const [likes, setLikes] = useState(
@@ -117,13 +122,13 @@ product.name;
 
         <div className="mt-1 flex flex-wrap items-baseline justify-center gap-1">
           <span className="text-[12px] font-bold text-[#E30613] sm:text-[13px]">
-            TZS {Number(product.price).toLocaleString()}
+            {formatCurrency(Number(product.price || 0), currency, usdToTzsRate)}
           </span>
 
           {typeof product.oldPrice === "number" &&
             product.oldPrice > product.price && (
               <span className="text-[8px] font-bold text-[#222] line-through sm:text-[9px]">
-                TZS {product.oldPrice.toLocaleString()}
+                {formatCurrency(Number(product.oldPrice || 0), currency, usdToTzsRate)}
               </span>
             )}
         </div>

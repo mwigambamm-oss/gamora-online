@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { getProductById, getProducts, shuffleProducts } from "@/lib/products";
 import { supabase } from "@/lib/supabase";
 import RelatedProducts from "@/components/product/RelatedProducts";
-import { formatCurrency, type Currency } from "@/lib/currency";
+import { formatCurrency as baseFormatCurrency, type Currency } from "@/lib/currency";
+import { useCurrencyRate } from "@/lib/hooks/useCurrencyRate";
 import { normalizeProductDescription } from "@/lib/specifications";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 
@@ -108,6 +109,9 @@ export default function ProductPage({
   const [quantity, setQuantity] = useState(1);
 const [cartCount, setCartCount] = useState(0);
   const [currency, setCurrency] = useState<Currency>("TZS");
+  const usdToTzsRate = useCurrencyRate();
+  const formatCurrency = (amountTZS: number, selectedCurrency: Currency) =>
+    baseFormatCurrency(amountTZS, selectedCurrency, usdToTzsRate);
 
   const [touchStart, setTouchStart] = useState<number | null>(null);
   const [touchEnd, setTouchEnd] = useState<number | null>(null);

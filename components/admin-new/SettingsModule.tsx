@@ -23,7 +23,7 @@ export default function SettingsModule() {
     );
 
     setCurrency(
-      localStorage.getItem("gamora_currency") || "TZS"
+      localStorage.getItem("gamora_store_currency") || "TZS"
     );
   }, []);
 
@@ -31,7 +31,7 @@ export default function SettingsModule() {
     localStorage.setItem("gamora_store_name", storeName);
     localStorage.setItem("gamora_store_phone", phone);
     localStorage.setItem("gamora_store_email", email);
-    localStorage.setItem("gamora_currency", currency);
+    localStorage.setItem("gamora_store_currency", currency);
 
     setSaved(true);
 

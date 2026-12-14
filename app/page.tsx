@@ -7,7 +7,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { FaFacebookF, FaInstagram, FaTiktok } from "react-icons/fa";
 import { translations, type Language } from "@/lib/translations";
-import { formatCurrency, type Currency } from "@/lib/currency";
+import { formatCurrency as baseFormatCurrency, type Currency } from "@/lib/currency";
+import { useCurrencyRate } from "@/lib/hooks/useCurrencyRate";
 import { getHomepageProducts, searchProducts, shuffleProducts, type Product } from "@/lib/products";
 import { supabase } from "@/lib/supabase";
 import {
@@ -106,6 +107,9 @@ export default function HomePage() {
   const { language, setLanguage } = useLanguage();
 
   const [currency, setCurrency] = useState<Currency>("TZS");
+  const usdToTzsRate = useCurrencyRate();
+  const formatCurrency = (amountTZS: number, selectedCurrency: Currency) =>
+    baseFormatCurrency(amountTZS, selectedCurrency, usdToTzsRate);
 
   const [products, setProducts] = useState<Product[]>([]);
   const [search, setSearch] = useState("");
@@ -332,6 +336,9 @@ export default function HomePage() {
 
   useEffect(() => {
     localStorage.setItem("gamora_currency", currency);
+    window.dispatchEvent(
+      new CustomEvent("gamoraCurrencyChanged", { detail: currency })
+    );
   }, [currency]);
 
   useEffect(() => {
@@ -1710,7 +1717,7 @@ export default function HomePage() {
                         {language === "sw" ? "Kiwango cha bei" : "Price range"}
                       </span>
                       <span className="text-[9px] font-black text-[#E30613]">
-                        TZS {Number(minPrice || 0).toLocaleString()} – TZS {Number(maxPrice || 0).toLocaleString()}
+                        {baseFormatCurrency(Number(minPrice || 0), currency, usdToTzsRate)} – {baseFormatCurrency(Number(maxPrice || 0), currency, usdToTzsRate)}
                       </span>
                     </div>
 
@@ -1755,9 +1762,9 @@ export default function HomePage() {
                     </div>
 
                     <div className="flex justify-between text-[8px] text-[#9CA3AF]">
-                      <span>TZS 0</span>
+                      <span>{baseFormatCurrency(0, currency, usdToTzsRate)}</span>
                       <span>
-                        TZS {(10000000).toLocaleString()}
+                        {baseFormatCurrency(10000000, currency, usdToTzsRate)}
                       </span>
                     </div>
                   </div>
@@ -1768,15 +1775,19 @@ export default function HomePage() {
                     </label>
                     <div className="flex h-9 items-center rounded-lg border border-[#E3EBE6] bg-[#F7FAF8] px-2">
                       <span className="mr-1 text-[8px] font-black text-[#6B756E]">
-                        TZS
+                        {currency}
                       </span>
                       <input
                         type="number"
                         min="0"
-                        inputMode="numeric"
-                        value={minPrice}
-                        onChange={(e) => setMinPrice(e.target.value)}
-                        placeholder="10,000"
+                        step={currency === "USD" ? "0.01" : "1000"}
+                        inputMode="decimal"
+                        value={minPrice === "" ? "" : currency === "USD" ? String(Number(minPrice) / usdToTzsRate) : minPrice}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setMinPrice(value === "" ? "" : String(Math.round(Number(value) * (currency === "USD" ? usdToTzsRate : 1))));
+                        }}
+                        placeholder={currency === "USD" ? "10.00" : "10,000"}
                         className="w-full min-w-0 bg-transparent text-[10px] font-semibold text-[#26332C] outline-none placeholder:text-[#9CA3AF]"
                       />
                     </div>
@@ -1788,15 +1799,19 @@ export default function HomePage() {
                     </label>
                     <div className="flex h-9 items-center rounded-lg border border-[#E3EBE6] bg-[#F7FAF8] px-2">
                       <span className="mr-1 text-[8px] font-black text-[#6B756E]">
-                        TZS
+                        {currency}
                       </span>
                       <input
                         type="number"
                         min="0"
-                        inputMode="numeric"
-                        value={maxPrice}
-                        onChange={(e) => setMaxPrice(e.target.value)}
-                        placeholder="100,000"
+                        step={currency === "USD" ? "0.01" : "1000"}
+                        inputMode="decimal"
+                        value={maxPrice === "" ? "" : currency === "USD" ? String(Number(maxPrice) / usdToTzsRate) : maxPrice}
+                        onChange={(e) => {
+                          const value = e.target.value;
+                          setMaxPrice(value === "" ? "" : String(Math.round(Number(value) * (currency === "USD" ? usdToTzsRate : 1))));
+                        }}
+                        placeholder={currency === "USD" ? "100.00" : "100,000"}
                         className="w-full min-w-0 bg-transparent text-[10px] font-semibold text-[#26332C] outline-none placeholder:text-[#9CA3AF]"
                       />
                     </div>
@@ -2136,6 +2151,7 @@ export default function HomePage() {
                   addToCart={addToCart}
                   currency={currency}
                   language={language}
+                  usdToTzsRate={usdToTzsRate}
                 />
               ))}
             </Carousel>
@@ -2194,6 +2210,7 @@ export default function HomePage() {
                 addToCart={addToCart}
                 currency={currency}
                 language={language}
+                usdToTzsRate={usdToTzsRate}
               />
             ))}
           </Carousel>
@@ -2246,6 +2263,7 @@ export default function HomePage() {
                 addToCart={addToCart}
                 currency={currency}
                 language={language}
+                usdToTzsRate={usdToTzsRate}
               />
             ))}
           </Carousel>
@@ -2299,6 +2317,7 @@ export default function HomePage() {
                 bestSeller
                 currency={currency}
                 language={language}
+                usdToTzsRate={usdToTzsRate}
               />
             ))}
           </Carousel>
@@ -2347,6 +2366,7 @@ export default function HomePage() {
                     addToCart={addToCart}
                     currency={currency}
                     language={language}
+                  usdToTzsRate={usdToTzsRate}
                   />
                 ))}
               </div>
@@ -2429,6 +2449,7 @@ export default function HomePage() {
                     addToCart={addToCart}
                     currency={currency}
                     language={language}
+                  usdToTzsRate={usdToTzsRate}
                   />
                 ))}
               </div>
@@ -2924,12 +2945,14 @@ function ProductCard({
   bestSeller = false,
   currency,
   language,
+  usdToTzsRate,
 }: {
   product: Product;
   addToCart: (product: Product) => void;
   bestSeller?: boolean;
   currency: Currency;
   language: Language;
+  usdToTzsRate: number;
 }) {
   const image = getProductImage(product);
   const discount = getDiscount(product);
@@ -3084,13 +3107,13 @@ function ProductCard({
       <div className="pt-1 text-center">
         <div className="flex flex-wrap items-baseline justify-center gap-1">
           <span className="text-[8px] font-black text-[#111111] sm:text-[9px]">
-            {formatCurrency(Number(product.price || 0), currency)}
+            {baseFormatCurrency(Number(product.price || 0), currency, usdToTzsRate)}
           </span>
 
           {typeof product.oldPrice === "number" &&
             product.oldPrice > Number(product.price || 0) && (
               <span className="text-[8px] font-medium text-[#E30613] line-through decoration-1 decoration-[#E30613] sm:text-[9px]">
-                {formatCurrency(product.oldPrice, currency)}
+                {baseFormatCurrency(product.oldPrice, currency, usdToTzsRate)}
               </span>
             )}
         </div>

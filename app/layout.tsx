@@ -139,6 +139,17 @@ export default function RootLayout({
           }}
         />
         {children}
+        <div className="w-full py-2 text-center text-[10px] text-gray-500">
+          Exchange rates provided by{" "}
+          <a
+            href="https://www.exchangerate-api.com"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="underline"
+          >
+            ExchangeRate-API
+          </a>
+        </div>
         </LanguageProvider>
       </body>
     </html>

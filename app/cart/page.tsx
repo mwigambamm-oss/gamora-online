@@ -4,7 +4,8 @@ import { useLanguage } from "@/components/providers/LanguageProvider";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatCurrency, type Currency } from "@/lib/currency";
+import { formatCurrency as baseFormatCurrency, type Currency } from "@/lib/currency";
+import { useCurrencyRate } from "@/lib/hooks/useCurrencyRate";
 
 type CartItem = {
   id: number;
@@ -22,6 +23,9 @@ export default function CartPage() {
   const router = useRouter();
   const { language, setLanguage } = useLanguage();
   const [currency, setCurrency] = useState<Currency>("TZS");
+  const usdToTzsRate = useCurrencyRate();
+  const formatCurrency = (amountTZS: number, selectedCurrency: Currency) =>
+    baseFormatCurrency(amountTZS, selectedCurrency, usdToTzsRate);
 
   useEffect(() => {
 

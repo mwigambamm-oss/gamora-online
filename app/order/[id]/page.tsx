@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import { supabase } from "@/lib/supabase";
+import CurrencyPrice from "@/components/CurrencyPrice";
 
 type OrderItem = {
   id?: number;
@@ -25,10 +26,6 @@ type Order = {
   status: string;
   created_at: string;
 };
-
-function money(value: number) {
-  return `TZS ${Number(value || 0).toLocaleString("en-TZ")}`;
-}
 
 export default async function OrderPage({
   params,
@@ -175,7 +172,7 @@ export default async function OrderPage({
                   </div>
 
                   <p className="shrink-0 font-bold text-[#111]">
-                    {money(price * quantity)}
+                    <CurrencyPrice amount={price * quantity} />
                   </p>
                 </div>
               );
@@ -186,7 +183,7 @@ export default async function OrderPage({
             <div className="flex justify-between">
               <span className="text-gray-500">Subtotal</span>
               <span className="font-semibold">
-                {money(Number(order.subtotal))}
+                <CurrencyPrice amount={Number(order.subtotal)} />
               </span>
             </div>
 
@@ -194,7 +191,7 @@ export default async function OrderPage({
               <div className="flex justify-between">
                 <span className="text-gray-500">Discount</span>
                 <span className="font-semibold">
-                  -{money(Number(order.discount_total))}
+                  -<CurrencyPrice amount={Number(order.discount_total)} />
                 </span>
               </div>
             )}
@@ -204,7 +201,7 @@ export default async function OrderPage({
                 Delivery Fee
               </span>
               <span className="font-semibold">
-                {money(Number(order.delivery_fee))}
+                <CurrencyPrice amount={Number(order.delivery_fee)} />
               </span>
             </div>
 
@@ -214,7 +211,7 @@ export default async function OrderPage({
                   TOTAL
                 </span>
                 <span className="text-xl font-bold text-[#E30613]">
-                  {money(Number(order.total))}
+                  <CurrencyPrice amount={Number(order.total)} />
                 </span>
               </div>
             </div>

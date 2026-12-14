@@ -3,6 +3,9 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { getProducts, shuffleProducts, type Product } from "@/lib/products";
+import { formatCurrency } from "@/lib/currency";
+import { useCurrencyRate } from "@/lib/hooks/useCurrencyRate";
+import { useSelectedCurrency } from "@/lib/hooks/useSelectedCurrency";
 
 const SUBCATEGORY_RULES: Record<string, Record<string, string[]>> = {
   "Women's Fashion": {
@@ -202,6 +205,9 @@ export default function CategoryPage({
   const router = useRouter();
   const searchParams = useSearchParams();
   const subcategory = searchParams.get("subcategory") || "";
+
+  const currency = useSelectedCurrency();
+  const usdToTzsRate = useCurrencyRate();
 
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [loading, setLoading] = useState(false);
@@ -450,7 +456,7 @@ export default function CategoryPage({
                       </div>
 
                       <p className="mt-2 text-xs font-black text-[#E30613]">
-                        TZS {item.price.toLocaleString()}
+                        {formatCurrency(Number(item.price || 0), currency, usdToTzsRate)}
                       </p>
                     </div>
                   </div>

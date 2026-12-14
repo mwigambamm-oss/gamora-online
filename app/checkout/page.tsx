@@ -2,7 +2,8 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { formatCurrency, type Currency } from "@/lib/currency";
+import { formatCurrency as baseFormatCurrency, type Currency } from "@/lib/currency";
+import { useCurrencyRate } from "@/lib/hooks/useCurrencyRate";
 import { useLanguage } from "@/components/providers/LanguageProvider";
 
 type CartItem = {
@@ -57,6 +58,9 @@ export default function CheckoutPage() {
 
   const [cart, setCart] = useState<CartItem[]>([]);
   const [currency, setCurrency] = useState<Currency>("TZS");
+  const usdToTzsRate = useCurrencyRate();
+  const formatCurrency = (amountTZS: number, selectedCurrency: Currency) =>
+    baseFormatCurrency(amountTZS, selectedCurrency, usdToTzsRate);
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
@@ -1417,11 +1421,10 @@ export default function CheckoutPage() {
         </div>
 
         <p className="shrink-0 text-xs font-bold text-sky-700">
-          TZS{" "}
-          {(
-            Number(item.price) *
-            Number(item.quantity)
-          ).toLocaleString()}
+          {formatCurrency(
+            Number(item.price) * Number(item.quantity),
+            currency
+          )}
         </p>
       </div>
     ))}
@@ -1617,7 +1620,7 @@ export default function CheckoutPage() {
                   </div>
 
                   <div className="rounded-full bg-white px-3 py-1 text-xs font-bold text-sky-700">
-                    TZS 671/KM
+                    {formatCurrency(671, currency)}/KM
                   </div>
                 </div>
 
@@ -1644,10 +1647,7 @@ export default function CheckoutPage() {
                       </p>
 
                       <p className="mt-1 text-base font-bold text-sky-700">
-                        {deliveryFee.toLocaleString()}
-                        <span className="ml-1 text-xs">
-                          TZS
-                        </span>
+                        {formatCurrency(deliveryFee, currency)}
                       </p>
                     </div>
                   </div>

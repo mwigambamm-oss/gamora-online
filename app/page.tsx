@@ -1496,21 +1496,22 @@ export default function HomePage() {
 </div>
 
         {/* MOBILE HEADER */}
-        <div className="relative z-[9999999] w-full bg-[#E8F3ED] px-2 pb-2 pt-1 lg:hidden">
-          <button
-            type="button"
-            onClick={() => router.push("/")}
-            aria-label="GAMORA ONLINE Home"
-            className="mb-1 ml-0 mr-auto flex w-[142px] items-center justify-start sm:w-[165px]"
-          >
-            <img
-              src="/gamora-online-logo.png"
-              alt="GAMORA ONLINE"
-              className="h-auto max-h-[48px] w-full object-contain"
-            />
-          </button>
+        <div className="relative z-[9999999] w-full bg-[#E8F3ED] px-2 py-2 lg:hidden">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => router.push("/")}
+              aria-label="GAMORA ONLINE Home"
+              className="flex w-[72px] shrink-0 items-center justify-start"
+            >
+              <img
+                src="/gamora-online-logo.png"
+                alt="GAMORA ONLINE"
+                className="h-auto max-h-[38px] w-full object-contain"
+              />
+            </button>
 
-          <div className="flex items-center gap-1.5">
+            <div className="flex min-w-0 flex-1 items-center gap-1.5">
 
             {/* SEARCH */}
             <div className="relative w-full min-w-0 flex-1">
@@ -1595,6 +1596,7 @@ export default function HomePage() {
               </button>
             </div>
 
+            </div>
           </div>
         </div>
 

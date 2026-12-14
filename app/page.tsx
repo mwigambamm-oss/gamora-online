@@ -1501,7 +1501,7 @@ export default function HomePage() {
             type="button"
             onClick={() => router.push("/")}
             aria-label="GAMORA ONLINE Home"
-            className="mx-auto mb-1 flex w-[142px] items-center justify-center sm:w-[165px]"
+            className="mb-1 ml-0 mr-auto flex w-[142px] items-center justify-start sm:w-[165px]"
           >
             <img
               src="/gamora-online-logo.png"

@@ -13,6 +13,14 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 
+const ALLOWED_PRODUCT_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+];
+const MAX_PRODUCT_IMAGE_BYTES = 50 * 1024 * 1024;
+
 type ImageItem = {
   id: string;
   file: File;
@@ -105,6 +113,7 @@ export default function ProductImageUploader({
   }))
 );
   const [selectedPreview, setSelectedPreview] = useState<string | null>(null);
+  const [validationMessage, setValidationMessage] = useState("");
 
   const count = images.length;
 
@@ -119,12 +128,16 @@ export default function ProductImageUploader({
     const selected = Array.from(files);
 
     const allowed = selected.filter((file) =>
-      [
-        "image/jpeg",
-        "image/png",
-        "image/webp",
-      ].includes(file.type)
+      ALLOWED_PRODUCT_IMAGE_TYPES.includes(file.type) &&
+      file.size > 0 &&
+      file.size <= MAX_PRODUCT_IMAGE_BYTES
     );
+
+    if (allowed.length !== selected.length) {
+      setValidationMessage("Use JPG, PNG, WebP or GIF images no larger than 50 MiB each.");
+    } else {
+      setValidationMessage("");
+    }
 
     const remaining = 20 - images.length;
 
@@ -215,6 +228,11 @@ if (next.length) {
         <p className="mt-1 font-bold text-[#172554]">
           {count} / 20 images
         </p>
+        {validationMessage && (
+          <p role="alert" className="mt-2 text-sm font-medium text-red-700">
+            {validationMessage}
+          </p>
+        )}
       </div>
 
       <label
@@ -239,7 +257,7 @@ if (next.length) {
             hidden
             type="file"
             multiple
-            accept="image/jpeg,image/png,image/webp"
+            accept={ALLOWED_PRODUCT_IMAGE_TYPES.join(",")}
             onChange={(e) =>
               addImages(e.target.files)
             }

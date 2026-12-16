@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { isVerifiedAdmin } from "@/lib/server/admin-auth";
 
 export async function GET() {
+  if (!(await isVerifiedAdmin())) return NextResponse.json({ error: "Admin access is required." }, { status: 403 });
   try {
     const { data, error } = await supabase
       .from("product_costs")
@@ -30,6 +32,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  if (!(await isVerifiedAdmin())) return NextResponse.json({ error: "Admin access is required." }, { status: 403 });
   try {
     const body = await request.json();
 

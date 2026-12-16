@@ -809,6 +809,7 @@ export default function CheckoutPage() {
         );
       }
 
+      let paymentIssue = "";
       if (
         paymentMethod === "M-Pesa" ||
         paymentMethod === "Mix by Yas"
@@ -831,7 +832,7 @@ export default function CheckoutPage() {
 
               body: JSON.stringify({
                 amount:
-                  paymentAmount,
+                  Number(result.total),
                 mobileNumber:
                   phone,
                 network,
@@ -842,9 +843,8 @@ export default function CheckoutPage() {
           );
 
         if (!paymentResponse.ok) {
-          console.warn(
-            "Payment request failed"
-          );
+          const paymentResult = await paymentResponse.json().catch(() => ({}));
+          paymentIssue = paymentResult?.error || "The order was saved, but the payment request could not be started. Please contact support with your order number.";
         }
       }
 
@@ -857,6 +857,7 @@ export default function CheckoutPage() {
       );
 
       setOrderPlaced(true);
+      if (paymentIssue) alert(paymentIssue);
     } catch (error) {
       console.error(
         "Order error:",

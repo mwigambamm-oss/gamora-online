@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { searchCatalog } from "@/lib/telegram/catalog-search";
 import { generateCustomerReply } from "@/lib/telegram/ai";
+import { timingSafeEqual } from "crypto";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { readLimitedBody } from "@/lib/server/read-limited-body";
 
 type TelegramUpdate = {
   message?: {
@@ -13,7 +16,19 @@ type TelegramUpdate = {
 
 export async function POST(request: Request) {
   try {
-    const update = (await request.json()) as TelegramUpdate;
+    const configuredSecret = process.env.TELEGRAM_WEBHOOK_SECRET;
+    const suppliedSecret = request.headers.get("x-telegram-bot-api-secret-token");
+    if (!configuredSecret) return NextResponse.json({ ok: false, error: "Webhook is not configured." }, { status: 503 });
+    const expected = Buffer.from(configuredSecret);
+    const supplied = Buffer.from(suppliedSecret || "");
+    if (expected.length !== supplied.length || !timingSafeEqual(expected, supplied)) {
+      return NextResponse.json({ ok: false }, { status: 401 });
+    }
+    const rate = await enforceRateLimit(request, "telegram-webhook", 60, 60);
+    if (!rate.allowed) return NextResponse.json({ ok: false, error: "Rate limit exceeded." }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
+    const rawBody = await readLimitedBody(request, 64 * 1024);
+    if (rawBody === null) return NextResponse.json({ ok: false, error: "Request is too large." }, { status: 413 });
+    const update = JSON.parse(rawBody) as TelegramUpdate;
 
     const chatId = update.message?.chat?.id;
     const customerMessage = update.message?.text?.trim();

@@ -101,6 +101,10 @@ export async function PATCH(request: Request) {
       );
     }
 
+    if (!["Pending", "Processing", "Ready for Dispatch", "Shipped", "Delivered", "Cancelled", "Paid"].includes(status)) {
+      return NextResponse.json({ error: "Invalid order status." }, { status: 400 });
+    }
+
     const db = getAdminDatabase();
 
     const { data, error } = await db

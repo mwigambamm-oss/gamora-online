@@ -256,7 +256,14 @@ export async function getHomepageProducts(options?: {
   const { data, error } = await query;
 
   if (error) {
-    console.error("Failed to load homepage products:", error);
+    console.error("Failed to load homepage products:", {
+      name: error.name,
+      message: error.message,
+      code: error.code,
+      details: error.details,
+      hint: error.hint,
+      raw: JSON.stringify(error, Object.getOwnPropertyNames(error)),
+    });
     return [];
   }
 

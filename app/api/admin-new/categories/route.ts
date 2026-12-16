@@ -1,49 +1,15 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { createServerClient } from "@supabase/ssr";
-import { cookies } from "next/headers";
+import { isVerifiedAdmin } from "@/lib/server/admin-auth";
 
 export const runtime = "nodejs";
 
-function publicClient() {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
-  );
-}
-
-async function authenticatedUser() {
-  const cookieStore = await cookies();
-
-  const authClient = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(values) {
-          try {
-            values.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
-            });
-          } catch {
-            // Cookies may be read-only in this request context.
-          }
-        },
-      },
-    }
-  );
-
-  const { data, error } = await authClient.auth.getUser();
-
-  if (error || !data.user) {
-    return null;
-  }
-
-  return data.user;
-}
+const ALLOWED_CATEGORY_IMAGE_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+]);
 
 function adminClient() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -91,12 +57,10 @@ export async function GET() {
 // Save a category and its optional image.
 export async function POST(request: Request) {
   try {
-    const user = await authenticatedUser();
-
-    if (!user) {
+    if (!(await isVerifiedAdmin())) {
       return NextResponse.json(
-        { error: "Please sign in to manage categories." },
-        { status: 401 }
+        { error: "Admin access is required." },
+        { status: 403 }
       );
     }
 
@@ -115,9 +79,9 @@ export async function POST(request: Request) {
     let imageUrl: string | null = null;
 
     if (image instanceof File && image.size > 0) {
-      if (!image.type.startsWith("image/")) {
+      if (!ALLOWED_CATEGORY_IMAGE_TYPES.has(image.type)) {
         return NextResponse.json(
-          { error: "Please select an image file." },
+          { error: "Choose a JPG, PNG, WebP or GIF image." },
           { status: 400 }
         );
       }
@@ -185,12 +149,10 @@ export async function POST(request: Request) {
 // Update an existing category name and/or image.
 export async function PATCH(request: Request) {
   try {
-    const user = await authenticatedUser();
-
-    if (!user) {
+    if (!(await isVerifiedAdmin())) {
       return NextResponse.json(
-        { error: "Please sign in to manage categories." },
-        { status: 401 }
+        { error: "Admin access is required." },
+        { status: 403 }
       );
     }
 
@@ -210,9 +172,9 @@ export async function PATCH(request: Request) {
     const values: { name: string; image_url?: string } = { name };
 
     if (image instanceof File && image.size > 0) {
-      if (!image.type.startsWith("image/")) {
+      if (!ALLOWED_CATEGORY_IMAGE_TYPES.has(image.type)) {
         return NextResponse.json(
-          { error: "Please select an image file." },
+          { error: "Choose a JPG, PNG, WebP or GIF image." },
           { status: 400 }
         );
       }

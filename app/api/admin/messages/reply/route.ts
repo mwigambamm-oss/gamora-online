@@ -1,6 +1,9 @@
 
 import { NextResponse } from "next/server";
 import { Resend } from "resend";
+import { isVerifiedAdmin } from "@/lib/server/admin-auth";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { readLimitedBody } from "@/lib/server/read-limited-body";
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => {
@@ -18,13 +21,18 @@ function escapeHtml(value: string) {
 
 export async function POST(req: Request) {
   try {
-    const { email, reply } = await req.json();
+    if (!(await isVerifiedAdmin())) return NextResponse.json({ error: "Admin access is required." }, { status: 403 });
+    const rate = await enforceRateLimit(req, "admin-message-reply", 20, 3600);
+    if (!rate.allowed) return NextResponse.json({ error: "Too many messages. Try again later." }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
+    const rawBody = await readLimitedBody(req, 32 * 1024);
+    if (rawBody === null) return NextResponse.json({ error: "Message is too large." }, { status: 413 });
+    const { email, reply } = JSON.parse(rawBody);
 
     if (
       typeof email !== "string" ||
       typeof reply !== "string" ||
       !email.trim() ||
-      !reply.trim()
+      !reply.trim() || email.length > 320 || reply.length > 20_000
     ) {
       return NextResponse.json(
         { error: "Missing or invalid fields" },

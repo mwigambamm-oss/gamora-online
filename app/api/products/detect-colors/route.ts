@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { promises as fs } from "fs";
 import os from "os";
 import path from "path";
+import { isVerifiedAdmin } from "@/lib/server/admin-auth";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { validatePublicImageUrl } from "@/lib/server/safe-image-url";
 
 import {
   detectProductColors,
@@ -11,37 +14,22 @@ import {
   MAX_IMAGE_SIZE_BYTES,
 } from "@/lib/product-color/thresholds";
 
-function isAllowedImageUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-
-    return (
-      url.protocol === "http:" ||
-      url.protocol === "https:"
-    );
-  } catch {
-    return false;
-  }
-}
-
 async function prepareImage(
   image: string,
   directory: string,
   index: number
 ): Promise<string> {
   if (image.startsWith("/")) {
-    const localPath = path.join(
-      process.cwd(),
-      "public",
-      image.replace(/^\/+/, "")
-    );
+    const publicRoot = path.resolve(process.cwd(), "public");
+    const localPath = path.resolve(publicRoot, image.replace(/^\/+/, ""));
+    if (!localPath.startsWith(`${publicRoot}${path.sep}`)) throw new Error("Invalid local image path");
 
     await fs.access(localPath);
 
     return localPath;
   }
 
-  if (!isAllowedImageUrl(image)) {
+  if (!(await validatePublicImageUrl(image))) {
     throw new Error(
       "Invalid product image URL"
     );
@@ -49,6 +37,7 @@ async function prepareImage(
 
   const response = await fetch(image, {
     signal: AbortSignal.timeout(30_000),
+    redirect: "error",
   });
 
   if (!response.ok) {
@@ -80,9 +69,18 @@ async function prepareImage(
     );
   }
 
-  const buffer = Buffer.from(
-    await response.arrayBuffer()
-  );
+  if (!response.body) throw new Error("Image response is empty");
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_IMAGE_SIZE_BYTES) { await reader.cancel(); throw new Error("Product image is too large"); }
+    chunks.push(value);
+  }
+  const buffer = Buffer.concat(chunks.map((chunk) => Buffer.from(chunk)), total);
 
   if (
     buffer.length >
@@ -118,13 +116,10 @@ async function prepareImage(
 export async function POST(
   request: Request
 ) {
-  const temporaryDirectory =
-    await fs.mkdtemp(
-      path.join(
-        os.tmpdir(),
-        "gamora-color-"
-      )
-    );
+  if (!(await isVerifiedAdmin())) return NextResponse.json({ success: false, error: "Admin access is required." }, { status: 403 });
+  const rate = await enforceRateLimit(request, "admin-color-detection", 10, 3600);
+  if (!rate.allowed) return NextResponse.json({ success: false, error: "Color detection limit reached." }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
+  const temporaryDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "gamora-color-"));
 
   try {
     const body =

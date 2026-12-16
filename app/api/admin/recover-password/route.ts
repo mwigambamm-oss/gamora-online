@@ -1,8 +1,12 @@
 import { NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { createClient } from "@supabase/supabase-js";
+import { timingSafeEqual } from "crypto";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 
 export async function POST(request: Request) {
   try {
+    const rate = await enforceRateLimit(request, "admin-password-recovery", 3, 3600);
+    if (!rate.allowed) return NextResponse.json({ error: "Too many recovery attempts. Try again later." }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
     const body = await request.json();
 
     const username = String(body.username || "").trim();
@@ -39,7 +43,9 @@ export async function POST(request: Request) {
       );
     }
 
-    if (recoveryCode !== configuredCode) {
+    const expectedCode = Buffer.from(configuredCode);
+    const suppliedCode = Buffer.from(recoveryCode);
+    if (expectedCode.length !== suppliedCode.length || !timingSafeEqual(expectedCode, suppliedCode)) {
       return NextResponse.json(
         {
           error: "Invalid recovery code.",
@@ -67,10 +73,15 @@ export async function POST(request: Request) {
       );
     }
 
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !serviceKey) return NextResponse.json({ error: "Admin recovery is unavailable." }, { status: 503 });
+    const adminClient = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
+
     const {
       data: admin,
       error: lookupError,
-    } = await supabase
+    } = await adminClient
       .from("admin_credentials")
       .select("id, username")
       .eq("username", username)
@@ -99,20 +110,16 @@ export async function POST(request: Request) {
       );
     }
 
-    const {
-      error: updateError,
-    } = await supabase
+    const { data: credential, error: credentialError } = await adminClient
       .from("admin_credentials")
-      .update({
-        password: newPassword,
-        updated_at: new Date().toISOString(),
-      })
-      .eq("id", admin.id);
+      .select("id")
+      .eq("id", admin.id)
+      .maybeSingle();
 
-    if (updateError) {
+    if (credentialError || !credential) {
       console.error(
-        "Admin recovery password update error:",
-        updateError
+        "Admin recovery account verification failed:",
+        credentialError
       );
 
       return NextResponse.json(
@@ -121,6 +128,17 @@ export async function POST(request: Request) {
         },
         { status: 500 }
       );
+    }
+
+    const authAdmin = adminClient.auth.admin;
+    const { data: users, error: usersError } = await authAdmin.listUsers({ page: 1, perPage: 1000 });
+    if (usersError) throw usersError;
+    const target = users.users.find((user) => user.email?.toLowerCase() === "officialgamoraonline@gmail.com");
+    if (!target) return NextResponse.json({ error: "Admin authentication account was not found." }, { status: 404 });
+    const { error: updateError } = await authAdmin.updateUserById(target.id, { password: newPassword });
+    if (updateError) {
+      console.error("Admin Auth password update failed:", updateError);
+      return NextResponse.json({ error: "Unable to save the new password." }, { status: 500 });
     }
 
     return NextResponse.json({

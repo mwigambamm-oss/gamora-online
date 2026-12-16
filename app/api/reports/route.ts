@@ -15,6 +15,7 @@ import {
   AlignmentType,
 } from "docx";
 import { supabase } from "@/lib/supabase";
+import { isVerifiedAdmin } from "@/lib/server/admin-auth";
 
 type ReportType =
   | "summary"
@@ -67,6 +68,7 @@ function getLogoBuffer() {
 }
 
 export async function GET(request: Request) {
+  if (!(await isVerifiedAdmin())) return NextResponse.json({ success: false, error: "Admin access is required." }, { status: 403 });
   try {
     const { searchParams } = new URL(request.url);
 

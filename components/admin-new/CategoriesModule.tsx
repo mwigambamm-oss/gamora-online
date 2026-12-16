@@ -2,6 +2,13 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 
+const ALLOWED_CATEGORY_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+];
+
 type Category = {
   id: number;
   name: string;
@@ -133,8 +140,17 @@ export default function CategoriesModule() {
           <input
             id="category-image"
             type="file"
-            accept="image/*"
-            onChange={(event) => setSelectedImage(event.target.files?.[0] || null)}
+            accept={ALLOWED_CATEGORY_IMAGE_TYPES.join(",")}
+            onChange={(event) => {
+              const file = event.target.files?.[0] || null;
+              if (file && !ALLOWED_CATEGORY_IMAGE_TYPES.includes(file.type)) {
+                alert("Choose a JPG, PNG, WebP or GIF image.");
+                event.currentTarget.value = "";
+                setSelectedImage(null);
+                return;
+              }
+              setSelectedImage(file);
+            }}
             className="block w-full rounded-xl border border-slate-300 p-3 text-sm"
           />
           <p className="mt-1 text-xs text-slate-500">

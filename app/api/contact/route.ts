@@ -2,6 +2,8 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
 import { Resend } from "resend";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { readLimitedBody } from "@/lib/server/read-limited-body";
 
 function escapeHtml(value: string) {
   return value.replace(/[&<>"']/g, (character) => {
@@ -19,7 +21,11 @@ function escapeHtml(value: string) {
 
 export async function POST(req: Request) {
   try {
-    const body = await req.json();
+    const rate = await enforceRateLimit(req, "public-contact", 5, 900);
+    if (!rate.allowed) return NextResponse.json({ error: "Too many contact requests. Please try again later." }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
+    const rawBody = await readLimitedBody(req, 16 * 1024);
+    if (rawBody === null) return NextResponse.json({ error: "Message is too large." }, { status: 413 });
+    const body = JSON.parse(rawBody);
 
     const { name, email, message } = body;
 
@@ -35,6 +41,7 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
+    if (name.length > 200 || message.length > 10000 || (typeof email === "string" && email.length > 320)) return NextResponse.json({ error: "Message is too long." }, { status: 400 });
 
     // Save customer message to database
     const { error } = await supabase

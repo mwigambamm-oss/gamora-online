@@ -33,11 +33,16 @@
     "**/*.ts",
     "**/*.tsx",
     ".next/types/**/*.ts",
-    ".next/dev/types/**/*.ts",
-    "**/*.mts"
+    "**/*.mts",
+    ".next/dev/types/**/*.ts"
   ],
   "exclude": [
     "node_modules",
-    "mobile"
+    "mobile",
+    "backup",
+    "backups",
+    "backup-admin-reset",
+    ".backup-products-upgrade",
+    ".next/dev"
   ]
 }

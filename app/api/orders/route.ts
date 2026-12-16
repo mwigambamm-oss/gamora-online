@@ -3,6 +3,9 @@ import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { bulkUnitPrice, darEsSalaamDistanceKm } from "@/lib/security/marketplace-pricing.mjs";
+import { readLimitedBody } from "@/lib/server/read-limited-body";
 
 const processingOrders = new Set<string>();
 
@@ -104,15 +107,11 @@ async function changeStock(
   for (const item of items) {
     const productId = Number(item.id);
     const quantity = Number(item.quantity);
-    const price = Number(item.price);
-
     if (
       !Number.isInteger(productId) ||
       productId <= 0 ||
       !Number.isInteger(quantity) ||
-      quantity <= 0 ||
-      !Number.isFinite(price) ||
-      price < 0
+      quantity <= 0
     ) {
       throw new Error(
         `Invalid product, price or quantity for ${item.name || "product"}.`
@@ -125,10 +124,11 @@ async function changeStock(
     );
   }
 
+  const products = new Map<number, any>();
   for (const [productId, quantity] of quantities) {
     const { data: product, error } = await db
       .from("products")
-      .select("id,name,stock,approval_status")
+      .select("id,name,stock,price,size_prices,approval_status")
       .eq("id", productId)
       .maybeSingle();
 
@@ -143,6 +143,8 @@ async function changeStock(
         `${product.name} is not approved for sale.`
       );
     }
+
+    products.set(productId, product);
 
     const stock = Number(product.stock || 0);
 
@@ -172,6 +174,18 @@ async function changeStock(
       id: productId,
       quantity,
     });
+  }
+
+  for (const item of items) {
+    const product = products.get(Number(item.id));
+    const sizePrices = product?.size_prices && typeof product.size_prices === "object" ? product.size_prices as Record<string, number> : {};
+    const basePrice = item.selectedSize && sizePrices[item.selectedSize] !== undefined
+      ? Number(sizePrices[item.selectedSize])
+      : Number(product?.price);
+    if (!Number.isFinite(basePrice) || basePrice < 0) throw new Error(`Invalid current price for ${product?.name || "product"}.`);
+    const quantity = Number(item.quantity);
+    item.price = bulkUnitPrice(basePrice, quantity);
+    item.name = String(product?.name || "Product");
   }
 }
 
@@ -225,6 +239,8 @@ function isInsideDarEsSalaam(
 }
 
 export async function POST(request: Request) {
+  const rate = await enforceRateLimit(request, "guest-checkout", 15, 900);
+  if (!rate.allowed) return NextResponse.json({ error: "Too many checkout attempts. Please try again later." }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
   let orderLockId = "";
   let ownsOrderLock = false;
   let createdOrderId: number | null = null;
@@ -237,9 +253,11 @@ export async function POST(request: Request) {
   let db: ReturnType<typeof getAdminDatabase> | null = null;
 
   try {
+    const rawBody = await readLimitedBody(request, 256 * 1024);
+    if (rawBody === null) return NextResponse.json({ error: "Order request is too large." }, { status: 413 });
     db = getAdminDatabase();
 
-    const body = (await request.json()) as OrderBody;
+    const body = JSON.parse(rawBody) as OrderBody;
 
     const {
       id,
@@ -258,9 +276,13 @@ export async function POST(request: Request) {
 
     const orderItems = Array.isArray(items) ? items : [];
 
-    if (!orderItems.length) {
+    if ((customer?.name && customer.name.length > 200) || (customer?.phone && customer.phone.length > 40) || (customer?.email && customer.email.length > 320) || (customer?.address && customer.address.length > 1000) || (customer?.notes && customer.notes.length > 2000)) {
+      return NextResponse.json({ error: "Customer details exceed the allowed length." }, { status: 400 });
+    }
+
+    if (!orderItems.length || orderItems.length > 100) {
       return NextResponse.json(
-        { error: "Order has no products." },
+        { error: "Order must contain between 1 and 100 products." },
         { status: 400 }
       );
     }
@@ -312,20 +334,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const initialStatus = status || "Pending";
+    // Guest checkout may create a new pending order only. Client status/timestamps are ignored.
+    const initialStatus = "Pending";
     const isPickup = deliveryMethod === "pickup";
-    const safeSubtotal = Number(subtotal ?? 0);
-
-    if (
-      !Number.isFinite(safeSubtotal) ||
-      safeSubtotal < 0
-    ) {
-      return NextResponse.json(
-        { error: "Invalid order subtotal." },
-        { status: 400 }
-      );
-    }
-
     const latitude =
       location?.latitude != null
         ? Number(location.latitude)
@@ -342,7 +353,8 @@ export async function POST(request: Request) {
         latitude === null ||
         longitude === null ||
         !Number.isFinite(latitude) ||
-        !Number.isFinite(longitude)
+        !Number.isFinite(longitude) ||
+        latitude < -90 || latitude > 90 || longitude < -180 || longitude > 180
       )
     ) {
       return NextResponse.json(
@@ -357,43 +369,18 @@ export async function POST(request: Request) {
       longitude !== null &&
       !isInsideDarEsSalaam(latitude, longitude);
 
-    const safeDeliveryFee =
-      isPickup || outsideDar
-        ? 0
-        : Number(deliveryFee ?? 0);
-
-    const safeDistanceKm =
-      isPickup || outsideDar
-        ? 0
-        : Number(distanceKm ?? 0);
-
-    if (
-      !Number.isFinite(safeDeliveryFee) ||
-      safeDeliveryFee < 0 ||
-      !Number.isFinite(safeDistanceKm) ||
-      safeDistanceKm < 0
-    ) {
-      return NextResponse.json(
-        { error: "Invalid delivery information." },
-        { status: 400 }
-      );
-    }
-
-    const safeTotal = isPickup
-      ? safeSubtotal
-      : Number(total ?? safeSubtotal + safeDeliveryFee);
-
-    if (!Number.isFinite(safeTotal) || safeTotal < 0) {
-      return NextResponse.json(
-        { error: "Invalid order total." },
-        { status: 400 }
-      );
-    }
-
     // Reduce stock before saving the order.
-    if (initialStatus !== "Cancelled") {
-      await changeStock(db, orderItems, changedStock);
+    await changeStock(db, orderItems, changedStock);
+
+    const safeSubtotal = orderItems.reduce((sum, item) => sum + Number(item.price) * Number(item.quantity), 0);
+    let safeDistanceKm = 0;
+    let safeDeliveryFee = 0;
+    if (!isPickup && !outsideDar && latitude !== null && longitude !== null) {
+      safeDistanceKm = darEsSalaamDistanceKm(latitude, longitude);
+      if (safeDistanceKm > 0) safeDeliveryFee = Math.max(500, Math.round((safeDistanceKm * 671) / 100) * 100);
     }
+    const safeTotal = safeSubtotal + safeDeliveryFee;
+
 
     // Let Supabase generate the orders identity ID.
     const { data: order, error: orderError } = await db
@@ -412,10 +399,10 @@ export async function POST(request: Request) {
         delivery_fee: safeDeliveryFee,
         items: orderItems,
         subtotal: safeSubtotal,
-        discount_total: Number(discountTotal || 0),
+        discount_total: 0,
         total: safeTotal,
         status: initialStatus,
-        created_at: createdAt || new Date().toISOString(),
+        created_at: new Date().toISOString(),
       })
       .select()
       .single();
@@ -439,17 +426,25 @@ export async function POST(request: Request) {
     const { data: productCosts, error: productCostsError } =
       await db
         .from("products")
-        .select("id,cost_price")
+        .select("id,cost_price,vendor_id")
         .in("id", productIds);
 
     if (productCostsError) throw productCostsError;
 
     const costMap = new Map<number, number>();
+    const vendorMap = new Map<number, string | null>();
 
     for (const product of productCosts || []) {
+      const productId = Number(product.id);
+
       costMap.set(
-        Number(product.id),
+        productId,
         Number(product.cost_price || 0)
+      );
+
+      vendorMap.set(
+        productId,
+        product.vendor_id || null
       );
     }
 
@@ -469,6 +464,7 @@ export async function POST(request: Request) {
         total: itemSubtotal,
         selling_price_at_sale: price,
         cost_price_at_sale: costMap.get(productId) || 0,
+        vendor_id: vendorMap.get(productId) || null,
         discount: 0,
         tax: 0,
         subtotal: itemSubtotal,
@@ -482,6 +478,35 @@ export async function POST(request: Request) {
       .insert(orderItemsRows);
 
     if (orderItemsError) throw orderItemsError;
+
+    // Create one seller order for each vendor in the customer order.
+    const vendorGroups = new Map<string, number>();
+
+    for (const item of orderItemsRows) {
+      if (!item.vendor_id) continue;
+
+      vendorGroups.set(
+        item.vendor_id,
+        (vendorGroups.get(item.vendor_id) || 0) + Number(item.subtotal || 0)
+      );
+    }
+
+    const vendorOrderRows = Array.from(vendorGroups.entries()).map(
+      ([vendorId, vendorSubtotal]) => ({
+        order_id: Number(order.id),
+        vendor_id: vendorId,
+        status: "Pending",
+        subtotal: vendorSubtotal,
+      })
+    );
+
+    if (vendorOrderRows.length) {
+      const { error: vendorOrdersError } = await db
+        .from("vendor_orders")
+        .insert(vendorOrderRows);
+
+      if (vendorOrdersError) throw vendorOrdersError;
+    }
 
     console.log("ORDER CREATED:", order.order_number);
 

@@ -1,4 +1,8 @@
 import { NextResponse } from "next/server";
+import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { isVerifiedAdmin } from "@/lib/server/admin-auth";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
+import { readLimitedBody } from "@/lib/server/read-limited-body";
 
 type SocialProduct = {
   id?: number | string;
@@ -124,19 +128,42 @@ async function publishToInstagram(product: SocialProduct) {
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
+    if (!(await isVerifiedAdmin())) return NextResponse.json({ success: false, error: "Admin access is required." }, { status: 403 });
+    const rate = await enforceRateLimit(request, "social-publish", 5, 3600);
+    if (!rate.allowed) return NextResponse.json({ success: false, error: "Publishing limit reached. Try again later." }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
+    const rawBody = await readLimitedBody(request, 16 * 1024);
+    if (rawBody === null) return NextResponse.json({ success: false, error: "Request is too large." }, { status: 413 });
+    const body = JSON.parse(rawBody);
 
-    const product = body?.product as SocialProduct | undefined;
-
-    if (!product?.name || !product?.price) {
+    const productId = Number(body?.product?.id);
+    if (!Number.isSafeInteger(productId) || productId < 1) {
       return NextResponse.json(
         {
           success: false,
-          error: "Product name and price are required.",
+          error: "A valid product ID is required.",
         },
         { status: 400 }
       );
     }
+
+    const supabase = await createSupabaseServerClient();
+    const { data: record, error: productError } = await supabase
+      .from("products")
+      .select("id,name,price,description,image,images,category,approval_status")
+      .eq("id", productId)
+      .maybeSingle();
+    if (productError) throw productError;
+    if (!record || record.approval_status !== "approved") {
+      return NextResponse.json({ success: false, error: "Only approved products can be published." }, { status: 404 });
+    }
+    const product: SocialProduct = {
+      id: record.id,
+      name: record.name,
+      price: Number(record.price),
+      description: record.description || "",
+      image: record.image || record.images?.[0] || "",
+      category: record.category || "",
+    };
 
     const results: {
       facebook?: unknown;

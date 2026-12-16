@@ -13,21 +13,18 @@ export default function ResetPasswordPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [returnPath, setReturnPath] = useState("/account");
 
   useEffect(() => {
+    const next = new URLSearchParams(window.location.search).get("next");
+    if (next && next.startsWith("/") && !next.startsWith("//")) {
+      setReturnPath(next);
+    }
+
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((event, session) => {
-      if (
-        event === "PASSWORD_RECOVERY" ||
-        session
-      ) {
-        setReady(true);
-      }
-    });
-
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) {
+      if (event === "PASSWORD_RECOVERY" && session) {
         setReady(true);
       }
     });
@@ -67,7 +64,12 @@ export default function ResetPasswordPage() {
     setMessage("Password updated successfully.");
 
     setTimeout(() => {
-      router.replace("/login");
+      const next = new URLSearchParams(window.location.search).get("next");
+      const destination =
+        next && next.startsWith("/") && !next.startsWith("//")
+          ? next
+          : "/account";
+      router.replace(destination);
     }, 1200);
   }
 
@@ -130,7 +132,7 @@ export default function ResetPasswordPage() {
         )}
 
         <a
-          href="/login"
+          href={returnPath}
           className="mt-4 block text-center text-xs text-sky-700"
         >
           Back to Login

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isVerifiedAdmin } from "@/lib/server/admin-auth";
 import {
   getProducts,
   updateProduct,
@@ -8,6 +9,7 @@ import {
 } from "@/lib/product-color/detector";
 
 export async function POST() {
+  if (!(await isVerifiedAdmin())) return NextResponse.json({ error: "Admin access is required." }, { status: 403 });
   const products = await getProducts();
 
   let success = 0;

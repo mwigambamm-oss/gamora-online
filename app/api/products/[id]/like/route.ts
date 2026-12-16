@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { enforceRateLimit } from "@/lib/server/rate-limit";
 
 const GUEST_COOKIE = "gamora_guest_id";
 
@@ -172,6 +173,8 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const rate = await enforceRateLimit(request, "product-like-read", 120, 60);
+    if (!rate.allowed) return NextResponse.json({ error: "Too many requests." }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
     const { id } = await params;
     const productId = Number(id);
 
@@ -228,6 +231,8 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const rate = await enforceRateLimit(request, "product-like-write", 30, 60);
+    if (!rate.allowed) return NextResponse.json({ error: "Too many requests." }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
     const { id } = await params;
     const productId = Number(id);
 

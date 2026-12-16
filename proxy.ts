@@ -76,16 +76,13 @@ export async function proxy(request: NextRequest) {
       data: { user },
     } = await supabase.auth.getUser();
 
-    if (!user) {
+    if (user?.email?.trim().toLowerCase() !== "officialgamoraonline@gmail.com") {
       const loginUrl = new URL(
         "/admin-new/login",
         request.url
       );
 
-      loginUrl.searchParams.set(
-        "redirect",
-        pathname
-      );
+      loginUrl.searchParams.set("redirect", pathname);
 
       return NextResponse.redirect(loginUrl);
     }

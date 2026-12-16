@@ -43,6 +43,12 @@ export async function POST(request: Request) {
       );
     }
 
+    const { data: { user } } = await supabase.auth.getUser();
+    if (user?.email?.trim().toLowerCase() !== "officialgamoraonline@gmail.com") {
+      await supabase.auth.signOut();
+      return NextResponse.json({ error: "This account is not authorized for the Admin Portal." }, { status: 403 });
+    }
+
     return response;
   } catch {
     return NextResponse.json(

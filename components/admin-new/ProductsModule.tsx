@@ -11,6 +11,19 @@ import {
 import ProductImageUploader from "./product/ProductImageUploader";
 import { extractSpecifications } from "@/lib/specifications";
 
+const ALLOWED_PRODUCT_IMAGE_TYPES = [
+  "image/jpeg",
+  "image/png",
+  "image/webp",
+  "image/gif",
+];
+const ALLOWED_PRODUCT_VIDEO_TYPES = [
+  "video/mp4",
+  "video/webm",
+  "video/quicktime",
+];
+const MAX_BUCKET_UPLOAD_BYTES = 50 * 1024 * 1024;
+
 const DEFAULT_CATEGORIES = [
   "Phones & Electronics",
   "Computers & Accessories",
@@ -470,6 +483,17 @@ export default function ProductsModule({
 
     if (!files.length) return;
 
+    const validFiles = files.filter((file) =>
+      ALLOWED_PRODUCT_IMAGE_TYPES.includes(file.type) &&
+      file.size > 0 &&
+      file.size <= MAX_BUCKET_UPLOAD_BYTES
+    );
+    if (validFiles.length !== files.length) {
+      alert("Use JPG, PNG, WebP or GIF images no larger than 50 MiB each.");
+      e.target.value = "";
+      return;
+    }
+
     setUploading(true);
 
     const { supabase } =
@@ -478,7 +502,7 @@ export default function ProductsModule({
     const uploaded:string[] = [];
 
 
-    for(const file of files){
+    for(const file of validFiles){
 
       const fileName =
         `${Date.now()}-${file.name}`;
@@ -487,7 +511,7 @@ export default function ProductsModule({
       const {error} =
         await supabase.storage
         .from("product-images")
-        .upload(fileName,file);
+        .upload(fileName, file, { contentType: file.type });
 
 
       if(!error){
@@ -1533,9 +1557,13 @@ export default function ProductsModule({
                   event.currentTarget.value = "";
                   if (!selected.length) return;
 
-                  const valid = selected.filter((file) => file.size <= 50 * 1024 * 1024);
+                  const valid = selected.filter((file) =>
+                    ALLOWED_PRODUCT_VIDEO_TYPES.includes(file.type) &&
+                    file.size > 0 &&
+                    file.size <= MAX_BUCKET_UPLOAD_BYTES
+                  );
                   if (valid.length !== selected.length) {
-                    alert("Video files must be 50 MB or smaller.");
+                    alert("Use MP4, WebM or MOV videos no larger than 50 MiB each.");
                   }
                   if (!valid.length) return;
 
@@ -1644,7 +1672,7 @@ export default function ProductsModule({
       const { error } =
         await supabase.storage
           .from("product-images")
-          .upload(fileName, file);
+          .upload(fileName, file, { contentType: file.type });
 
       if (error) {
         console.error("Image upload failed:", error);

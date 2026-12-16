@@ -1,7 +1,9 @@
 import { NextResponse } from "next/server";
 import { supabase } from "@/lib/supabase";
+import { isVerifiedAdmin } from "@/lib/server/admin-auth";
 
 export async function GET(request: Request) {
+  if (!(await isVerifiedAdmin())) return NextResponse.json({ error: "Admin access is required." }, { status: 403 });
   try {
     const { searchParams } = new URL(request.url);
 

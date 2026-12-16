@@ -60,11 +60,11 @@ export default function BecomeSellerClient() {
           </p>
 
           <div className="mt-9 flex flex-wrap justify-center gap-4">
-            <Link href="/register" className="rounded-lg bg-[#0F766E] px-8 py-4 font-bold text-white hover:bg-[#0D6B63]">
+            <Link href="/seller/access?mode=register" className="rounded-lg bg-[#0F766E] px-8 py-4 font-bold text-white hover:bg-[#0D6B63]">
               {sw ? "Fungua Akaunti ya Muuzaji" : "Create Seller Account"}
             </Link>
 
-            <Link href="/login" className="rounded-lg border border-[#0F766E] bg-white px-8 py-4 font-bold text-[#0F766E] hover:bg-gray-50">
+            <Link href="/seller/access?mode=login" className="rounded-lg border border-[#0F766E] bg-white px-8 py-4 font-bold text-[#0F766E] hover:bg-gray-50">
               {sw ? "Tayari Una Akaunti? Ingia" : "Already Have an Account? Login"}
             </Link>
           </div>

@@ -434,8 +434,17 @@ export default function SellerAccessPage() {
         return;
       }
 
-      if (password.length < 8) {
-        setError(sw ? "Nenosiri liwe na angalau herufi 8." : "Password must be at least 8 characters.");
+      const strongPassword =
+        password.length >= 12 &&
+        /[a-z]/.test(password) &&
+        /[A-Z]/.test(password) &&
+        /\d/.test(password) &&
+        /[^A-Za-z0-9]/.test(password);
+
+      if (!strongPassword) {
+        setError(sw
+          ? "Nenosiri liwe na angalau herufi 12, herufi kubwa na ndogo, namba moja na alama maalumu (mfano @, # au !)."
+          : "Use at least 12 characters, including uppercase and lowercase letters, a number, and a special character (e.g. @, # or !).");
         return;
       }
 
@@ -447,13 +456,23 @@ export default function SellerAccessPage() {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
 
+      // End the recovery session and immediately show the sign-in form.
+      await supabase.auth.signOut();
+
       setPassword("");
       setConfirmPassword("");
+      setOtp("");
+      setOtpSent(false);
+      setOtpVerified(false);
+      setResendSeconds(0);
+      setShowPassword(false);
+      setHasSession(false);
+      setMode("login");
       setMessage(sw
-        ? "Nenosiri limebadilishwa. Unaelekezwa kwenye ukurasa wa kuingia..."
-        : "Password updated successfully. Redirecting to sign in...");
+        ? "Nenosiri limebadilishwa kikamilifu. Tafadhali ingia kwa kutumia email yako na nenosiri jipya."
+        : "Your password has been changed successfully. Please sign in using your email and new password.");
 
-      setTimeout(() => router.replace("/seller/access?mode=login"), 1500);
+      window.history.replaceState(null, "", "/seller/access?mode=login");
     } catch (err) {
       setError(err instanceof Error ? err.message : (sw ? "Hitilafu imetokea." : "Something went wrong."));
     } finally {
@@ -690,7 +709,7 @@ export default function SellerAccessPage() {
                   <input
                     required
                     type={showPassword ? "text" : "password"}
-                    minLength={8}
+                    minLength={12}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     autoComplete="new-password"
@@ -704,6 +723,11 @@ export default function SellerAccessPage() {
                     {showPassword ? "HIDE" : "SHOW"}
                   </button>
                 </div>
+                <p className="mt-2 text-xs text-gray-500">
+                  {sw
+                    ? "Tumia angalau herufi 12: herufi kubwa na ndogo, namba na alama maalumu."
+                    : "Use at least 12 characters with uppercase and lowercase letters, a number, and a special character."}
+                </p>
               </div>
               <div>
                 <label className="mb-1 block text-sm font-semibold text-gray-700">
@@ -712,7 +736,7 @@ export default function SellerAccessPage() {
                 <input
                   required
                   type={showPassword ? "text" : "password"}
-                  minLength={8}
+                  minLength={12}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   autoComplete="new-password"

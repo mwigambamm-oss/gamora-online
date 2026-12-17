@@ -100,6 +100,12 @@ export default function SellerAccessPage() {
     setMode(initialMode);
 
     async function checkSessionAndSeller() {
+      // Password recovery must work without an existing login session.
+      if (initialMode === "forgot") {
+        setChecking(false);
+        return;
+      }
+
       try {
         const { data, error: userError } = await supabase.auth.getUser();
         if (!active) return;
@@ -120,11 +126,6 @@ export default function SellerAccessPage() {
         setEmail(user.email || "");
         setFirstName(user.user_metadata?.first_name || "");
         setLastName(user.user_metadata?.last_name || "");
-
-        if (initialMode === "forgot") {
-          setChecking(false);
-          return;
-        }
 
         const response = await fetch("/api/seller/profile", { cache: "no-store" });
         const result = await response.json();

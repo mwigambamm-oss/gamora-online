@@ -35,6 +35,7 @@ export default function SellerAccessPage() {
   const [otp, setOtp] = useState("");
   const [otpSent, setOtpSent] = useState(false);
   const [otpVerified, setOtpVerified] = useState(false);
+  const [resendSeconds, setResendSeconds] = useState(0);
   const [shopName, setShopName] = useState("");
   const [businessContactEmail, setBusinessContactEmail] = useState("");
   const [ownerName, setOwnerName] = useState("");
@@ -208,7 +209,48 @@ export default function SellerAccessPage() {
     setOtp("");
     setOtpSent(false);
     setOtpVerified(false);
+    setResendSeconds(0);
     window.history.replaceState(null, "", `/seller/access?mode=${next}`);
+  }
+
+  useEffect(() => {
+    if (resendSeconds <= 0) return;
+
+    const timer = window.setTimeout(() => {
+      setResendSeconds((seconds) => Math.max(0, seconds - 1));
+    }, 1000);
+
+    return () => window.clearTimeout(timer);
+  }, [resendSeconds]);
+
+  async function resendOtp() {
+    if (loading || resendSeconds > 0) return;
+
+    const cleanEmail = email.trim().toLowerCase();
+
+    if (!cleanEmail || !cleanEmail.includes("@")) {
+      setError(sw ? "Weka email sahihi." : "Enter a valid email address.");
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setMessage("");
+
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+      if (error) throw error;
+
+      setOtp("");
+      setResendSeconds(60);
+      setMessage(sw
+        ? "OTP mpya imetumwa kwenye email yako."
+        : "A new OTP has been sent to your email.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (sw ? "OTP haikutumwa." : "Unable to resend OTP."));
+    } finally {
+      setLoading(false);
+    }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -360,6 +402,7 @@ export default function SellerAccessPage() {
         if (error) throw error;
 
         setOtpSent(true);
+        setResendSeconds(60);
         setMessage(sw
           ? "OTP ya tarakimu 8 imetumwa kwenye email yako."
           : "An 8-digit OTP has been sent to your email.");
@@ -564,9 +607,34 @@ export default function SellerAccessPage() {
                 maxLength={8}
                 value={otp}
                 onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 8))}
-                placeholder="123456"
+                placeholder="12345678"
                 className="w-full rounded-lg border border-gray-300 px-3 py-3 text-center text-xl font-bold tracking-[0.4em] outline-none focus:border-[#0F766E]"
               />
+
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <p className="text-xs text-gray-500" aria-live="polite">
+                  {resendSeconds > 0
+                    ? (sw ? "Tuma OTP nyingine baada ya" : "Resend OTP in")
+                    : (sw ? "Hujapokea OTP?" : "Didn't receive the OTP?")}
+                  {resendSeconds > 0 && (
+                    <span className="ml-1 font-semibold text-[#0F766E]">
+                      {String(Math.floor(resendSeconds / 60)).padStart(2, "0")}:
+                      {String(resendSeconds % 60).padStart(2, "0")}
+                    </span>
+                  )}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={resendOtp}
+                  disabled={loading || resendSeconds > 0}
+                  className="shrink-0 rounded-lg border border-[#0F766E] px-3 py-2 text-xs font-bold text-[#0F766E] transition hover:bg-[#F0FDFA] disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  {loading
+                    ? (sw ? "Inatuma..." : "Sending...")
+                    : (sw ? "Tuma tena OTP" : "Resend OTP")}
+                </button>
+              </div>
             </div>
           )}
 

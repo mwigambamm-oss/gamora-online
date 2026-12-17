@@ -32,6 +32,9 @@ export default function SellerAccessPage() {
   const [lastName, setLastName] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpVerified, setOtpVerified] = useState(false);
   const [shopName, setShopName] = useState("");
   const [businessContactEmail, setBusinessContactEmail] = useState("");
   const [ownerName, setOwnerName] = useState("");
@@ -202,6 +205,9 @@ export default function SellerAccessPage() {
     setRegistrationComplete(false);
     setPassword("");
     setConfirmPassword("");
+    setOtp("");
+    setOtpSent(false);
+    setOtpVerified(false);
     window.history.replaceState(null, "", `/seller/access?mode=${next}`);
   }
 
@@ -348,21 +354,67 @@ export default function SellerAccessPage() {
     }
 
     setLoading(true);
-    const { error: recoveryError } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-      redirectTo: `${window.location.origin}/reset-password?next=%2Fseller%2Faccess%3Fmode%3Dlogin`,
-    });
-    setLoading(false);
+    try {
+      if (!otpSent) {
+        const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail);
+        if (error) throw error;
 
-    if (recoveryError) {
-      setError(recoveryError.message);
-      return;
+        setOtpSent(true);
+        setMessage(sw
+          ? "OTP ya tarakimu 6 imetumwa kwenye email yako."
+          : "A 6-digit OTP has been sent to your email.");
+        return;
+      }
+
+      if (!otpVerified) {
+        if (!/^\d{6}$/.test(otp.trim())) {
+          setError(sw ? "Weka OTP sahihi ya tarakimu 6." : "Enter a valid 6-digit OTP.");
+          return;
+        }
+
+        const { data, error } = await supabase.auth.verifyOtp({
+          email: cleanEmail,
+          token: otp.trim(),
+          type: "recovery",
+        });
+
+        if (error) throw error;
+        if (!data.session) {
+          throw new Error(sw ? "OTP haijafungua session. Jaribu tena." : "OTP verification did not create a session. Please try again.");
+        }
+
+        setOtpVerified(true);
+        setMessage(sw
+          ? "OTP imethibitishwa. Weka nenosiri jipya."
+          : "OTP verified. Enter your new password.");
+        return;
+      }
+
+      if (password.length < 8) {
+        setError(sw ? "Nenosiri liwe na angalau herufi 8." : "Password must be at least 8 characters.");
+        return;
+      }
+
+      if (password !== confirmPassword) {
+        setError(sw ? "Manenosiri hayalingani." : "Passwords do not match.");
+        return;
+      }
+
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+
+      setPassword("");
+      setConfirmPassword("");
+      setMessage(sw
+        ? "Nenosiri limebadilishwa. Unaelekezwa kwenye ukurasa wa kuingia..."
+        : "Password updated successfully. Redirecting to sign in...");
+
+      setTimeout(() => router.replace("/seller/access?mode=login"), 1500);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : (sw ? "Hitilafu imetokea." : "Something went wrong."));
+    } finally {
+      setLoading(false);
     }
-
-    setMessage(
-      sw
-        ? "Kiungo cha kubadilisha nenosiri kimetumwa kwenye email yako."
-        : "Password reset link has been sent to your email."
-    );
   }
 
   if (checking) {
@@ -492,11 +544,31 @@ export default function SellerAccessPage() {
               type="email"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              readOnly={mode === "forgot" && otpSent}
               autoComplete="email"
               placeholder="name@example.com"
               className="w-full rounded-lg border border-gray-300 px-3 py-3 outline-none focus:border-[#0F766E]"
             />
           </div>}
+
+          {mode === "forgot" && otpSent && !otpVerified && (
+            <div>
+              <label className="mb-1 block text-sm font-semibold text-gray-700">
+                {sw ? "OTP ya tarakimu 6" : "6-digit OTP"}
+              </label>
+              <input
+                required
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={otp}
+                onChange={(e) => setOtp(e.target.value.replace(/\\D/g, "").slice(0, 6))}
+                placeholder="123456"
+                className="w-full rounded-lg border border-gray-300 px-3 py-3 text-center text-xl font-bold tracking-[0.4em] outline-none focus:border-[#0F766E]"
+              />
+            </div>
+          )}
 
           {mode !== "forgot" && (mode !== "register" || !hasSession) && (
             <div>
@@ -536,6 +608,48 @@ export default function SellerAccessPage() {
                 autoComplete="new-password"
                 className="w-full rounded-lg border border-gray-300 px-3 py-3 outline-none focus:border-[#0F766E]"
               />
+            </div>
+          )}
+
+          {mode === "forgot" && otpVerified && (
+            <div className="space-y-4">
+              <div>
+                <label className="mb-1 block text-sm font-semibold text-gray-700">
+                  {sw ? "Nenosiri jipya" : "New password"}
+                </label>
+                <div className="relative">
+                  <input
+                    required
+                    type={showPassword ? "text" : "password"}
+                    minLength={8}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    autoComplete="new-password"
+                    className="w-full rounded-lg border border-gray-300 px-3 py-3 pr-16 outline-none focus:border-[#0F766E]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-[#0F766E]"
+                  >
+                    {showPassword ? "HIDE" : "SHOW"}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-semibold text-gray-700">
+                  {sw ? "Thibitisha nenosiri jipya" : "Confirm new password"}
+                </label>
+                <input
+                  required
+                  type={showPassword ? "text" : "password"}
+                  minLength={8}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="new-password"
+                  className="w-full rounded-lg border border-gray-300 px-3 py-3 outline-none focus:border-[#0F766E]"
+                />
+              </div>
             </div>
           )}
 
@@ -650,7 +764,11 @@ export default function SellerAccessPage() {
                 ? (sw ? "Ingia" : "Sign In")
                 : mode === "register"
                   ? (sw ? "Jisajili" : "Register")
-                  : (sw ? "Tuma Kiungo cha Kubadilisha Nenosiri" : "Send Password Reset Link")}
+                  : !otpSent
+                    ? (sw ? "Tuma OTP" : "Send OTP")
+                    : !otpVerified
+                      ? (sw ? "Thibitisha OTP" : "Verify OTP")
+                      : (sw ? "Hifadhi Nenosiri Jipya" : "Save New Password")}
           </button>
         </form>
         )}

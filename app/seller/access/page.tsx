@@ -361,14 +361,14 @@ export default function SellerAccessPage() {
 
         setOtpSent(true);
         setMessage(sw
-          ? "OTP ya tarakimu 6 imetumwa kwenye email yako."
-          : "A 6-digit OTP has been sent to your email.");
+          ? "OTP ya tarakimu 8 imetumwa kwenye email yako."
+          : "An 8-digit OTP has been sent to your email.");
         return;
       }
 
       if (!otpVerified) {
-        if (!/^\d{6}$/.test(otp.trim())) {
-          setError(sw ? "Weka OTP sahihi ya tarakimu 6." : "Enter a valid 6-digit OTP.");
+        if (!/^\d{8}$/.test(otp.trim())) {
+          setError(sw ? "Weka OTP sahihi ya tarakimu 8." : "Enter a valid 8-digit OTP.");
           return;
         }
 
@@ -554,16 +554,16 @@ export default function SellerAccessPage() {
           {mode === "forgot" && otpSent && !otpVerified && (
             <div>
               <label className="mb-1 block text-sm font-semibold text-gray-700">
-                {sw ? "OTP ya tarakimu 6" : "6-digit OTP"}
+                {sw ? "OTP ya tarakimu 8" : "8-digit OTP"}
               </label>
               <input
                 required
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                maxLength={6}
+                maxLength={8}
                 value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\\D/g, "").slice(0, 6))}
+                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 8))}
                 placeholder="123456"
                 className="w-full rounded-lg border border-gray-300 px-3 py-3 text-center text-xl font-bold tracking-[0.4em] outline-none focus:border-[#0F766E]"
               />

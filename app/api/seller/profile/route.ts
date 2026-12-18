@@ -1,6 +1,20 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { normalizeTanzaniaPhone } from "@/lib/security/marketplace-pricing.mjs";
+
+function getAdminDatabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !serviceKey) {
+    throw new Error("Supabase server environment variables are missing.");
+  }
+
+  return createClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
 
 function normalizeBusinessName(value: unknown) {
   return String(value || "").trim().toLocaleLowerCase();
@@ -54,7 +68,56 @@ export async function GET() {
       return NextResponse.json({ error: error.message }, { status: 500 });
     }
 
-    return NextResponse.json({ seller: data });
+    if (!data) {
+      return NextResponse.json({ seller: null, subscription: null });
+    }
+
+    const adminDb = getAdminDatabase();
+    const { data: latestSubscription, error: subscriptionError } = await adminDb
+      .from("seller_subscriptions")
+      .select("id,plan_id,plan_name,amount,currency,starts_at,ends_at,grace_period_days,status,notes,created_at,billing_type,duration_months,product_limit,commission_rate,activated_at")
+      .eq("seller_id", data.id)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (subscriptionError) {
+      return NextResponse.json(
+        { error: "Unable to load subscription details." },
+        { status: 500 }
+      );
+    }
+
+    let accessStatus = data.subscription_required ? "required" : "not_required";
+
+    if (latestSubscription) {
+      accessStatus = String(latestSubscription.status || "pending").toLowerCase();
+
+      if (accessStatus === "active") {
+        const now = Date.now();
+        const startsAt = new Date(latestSubscription.starts_at).getTime();
+        const endsAt = new Date(latestSubscription.ends_at).getTime();
+        const graceMs = Math.max(
+          0,
+          Number(latestSubscription.grace_period_days || 0)
+        ) * 24 * 60 * 60 * 1000;
+
+        accessStatus =
+          Number.isFinite(startsAt) &&
+          Number.isFinite(endsAt) &&
+          now >= startsAt &&
+          now <= endsAt + graceMs
+            ? "active"
+            : "expired";
+      }
+    }
+
+    return NextResponse.json({
+      seller: data,
+      subscription: latestSubscription
+        ? { ...latestSubscription, access_status: accessStatus }
+        : { access_status: accessStatus },
+    });
   } catch {
     return NextResponse.json(
       { error: "Unable to load seller profile." },
@@ -137,6 +200,13 @@ export async function POST(request: Request) {
     let seller = sellerLookup.data;
     let vendor = vendorLookup.data;
     let createdRecord = false;
+
+    if (seller?.is_archived || seller?.status === "suspended") {
+      return NextResponse.json(
+        { error: "This seller account is archived or suspended. Please contact GAMORA support." },
+        { status: 403 }
+      );
+    }
 
     if (seller && vendor) {
       const mismatch = getSellerVendorMismatch(seller, vendor);
@@ -305,6 +375,176 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json(
       { error: "Unable to register seller profile." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const supabase = await createSupabaseServerClient();
+
+    const {
+      data: { user },
+      error: authError,
+    } = await supabase.auth.getUser();
+
+    if (authError || !user) {
+      return NextResponse.json({ error: "Please log in." }, { status: 401 });
+    }
+
+    const body = await request.json();
+
+    const shopName = String(body.shop_name || "").trim();
+    const ownerName = String(body.owner_name || "").trim();
+    const businessContactEmail = String(body.business_contact_email || "")
+      .trim()
+      .toLowerCase();
+    const phone = normalizeTanzaniaPhone(String(body.phone || "").trim());
+    const location = String(body.location || "").trim();
+
+    if (shopName.length < 2 || shopName.length > 120) {
+      return NextResponse.json(
+        { error: "Enter a valid store name (2–120 characters)." },
+        { status: 400 }
+      );
+    }
+
+    if (!ownerName || ownerName.length > 120) {
+      return NextResponse.json(
+        { error: "Enter a valid owner name." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(businessContactEmail) ||
+      businessContactEmail.length > 320
+    ) {
+      return NextResponse.json(
+        { error: "Enter a valid business contact email." },
+        { status: 400 }
+      );
+    }
+
+    if (
+      businessContactEmail === "officialgamoraonline@gmail.com"
+    ) {
+      return NextResponse.json(
+        { error: "The administrator email cannot be used as a seller contact." },
+        { status: 403 }
+      );
+    }
+
+    if (!phone || !location || location.length > 200) {
+      return NextResponse.json(
+        { error: "Enter a valid Tanzanian phone number and location." },
+        { status: 400 }
+      );
+    }
+
+    const [sellerResult, vendorResult] = await Promise.all([
+      supabase
+        .from("sellers")
+        .select("*")
+        .eq("user_id", user.id)
+        .maybeSingle(),
+      supabase
+        .from("vendors")
+        .select("*")
+        .eq("user_id", user.id)
+        .maybeSingle(),
+    ]);
+
+    if (sellerResult.error || vendorResult.error) {
+      return NextResponse.json(
+        { error: "Unable to verify your seller records." },
+        { status: 500 }
+      );
+    }
+
+    const seller = sellerResult.data;
+    const vendor = vendorResult.data;
+
+    if (!seller || !vendor) {
+      return NextResponse.json(
+        { error: "Seller records are incomplete. Please contact GAMORA support." },
+        { status: 409 }
+      );
+    }
+
+    if (seller.is_archived || seller.status === "suspended") {
+      return NextResponse.json(
+        { error: "This seller account is archived or suspended. Profile changes are disabled." },
+        { status: 403 }
+      );
+    }
+
+    const mismatch = getSellerVendorMismatch(seller, vendor);
+    if (mismatch) return sellerVendorConflict(mismatch);
+
+    const sellerUpdate = {
+      shop_name: shopName,
+      owner_name: ownerName,
+      phone,
+      business_contact_email: businessContactEmail,
+      location,
+    };
+
+    const vendorUpdate = {
+      business_name: shopName,
+      contact_name: ownerName,
+      email: businessContactEmail,
+      phone,
+    };
+
+    // Update vendor first, then seller. Never accept IDs or privileged
+    // accounting/status fields from the request body.
+    const { error: vendorUpdateError } = await supabase
+      .from("vendors")
+      .update(vendorUpdate)
+      .eq("user_id", user.id);
+
+    if (vendorUpdateError) {
+      return NextResponse.json(
+        { error: "Unable to update your store information." },
+        { status: 500 }
+      );
+    }
+
+    const { data: updatedSeller, error: sellerUpdateError } = await supabase
+      .from("sellers")
+      .update(sellerUpdate)
+      .eq("user_id", user.id)
+      .select("*")
+      .single();
+
+    if (sellerUpdateError) {
+      // Restore the vendor's previous public business details if the
+      // seller record could not be updated.
+      await supabase
+        .from("vendors")
+        .update({
+          business_name: vendor.business_name,
+          contact_name: vendor.contact_name,
+          email: vendor.email,
+          phone: vendor.phone,
+        })
+        .eq("user_id", user.id);
+
+      return NextResponse.json(
+        { error: "Unable to save your seller profile. Previous information was restored." },
+        { status: 500 }
+      );
+    }
+
+    return NextResponse.json({
+      message: "Store profile updated successfully.",
+      seller: updatedSeller,
+    });
+  } catch {
+    return NextResponse.json(
+      { error: "Unable to update seller profile." },
       { status: 500 }
     );
   }

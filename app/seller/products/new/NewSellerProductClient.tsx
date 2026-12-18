@@ -24,6 +24,7 @@ export default function NewSellerProductClient() {
   const [previews, setPreviews] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState("");
+  const [upgradeRequired, setUpgradeRequired] = useState(false);
 
   function splitLines(value: string) {
     return value.split("\n").map((item) => item.trim()).filter(Boolean);
@@ -147,6 +148,12 @@ export default function NewSellerProductClient() {
       const result = await response.json();
 
       if (!response.ok) {
+        if (
+          result.code === "SUBSCRIPTION_REQUIRED" ||
+          result.code === "PRODUCT_LIMIT_REACHED"
+        ) {
+          setUpgradeRequired(true);
+        }
         throw new Error(result.error || "Product submission failed.");
       }
 
@@ -399,8 +406,16 @@ export default function NewSellerProductClient() {
           </section>
 
           {message && (
-            <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-              {message}
+            <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
+              <p>{message}</p>
+              {upgradeRequired && (
+                <Link
+                  href="/seller#upgrade-plan"
+                  className="mt-3 inline-flex rounded-lg bg-green-700 px-4 py-2 font-semibold text-white transition hover:bg-green-800"
+                >
+                  Upgrade Plan
+                </Link>
+              )}
             </div>
           )}
 

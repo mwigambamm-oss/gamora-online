@@ -110,13 +110,23 @@ export default function SellerAccessPage() {
         const { data, error: userError } = await supabase.auth.getUser();
         if (!active) return;
 
+        const user = data.user;
+
+        // No existing session is normal when opening the Seller Login page.
+        if (
+          userError?.name === "AuthSessionMissingError" ||
+          (!userError && !user)
+        ) {
+          setChecking(false);
+          return;
+        }
+
         if (userError) {
           setError(userError.message);
           setChecking(false);
           return;
         }
 
-        const user = data.user;
         if (!user) {
           setChecking(false);
           return;

@@ -1,5 +1,19 @@
 import { NextResponse } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+
+function getAdminDatabase() {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+  if (!url || !serviceKey) {
+    throw new Error("Supabase server environment variables are missing.");
+  }
+
+  return createClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
 import {
   translateToSwahili,
   translateSpecificationsToSwahili,
@@ -71,7 +85,7 @@ export async function GET() {
 
     const { data: seller, error: sellerError } = await supabase
       .from("sellers")
-      .select("id, status")
+      .select("id, status, is_archived")
       .eq("user_id", user.id)
       .maybeSingle();
 
@@ -83,6 +97,13 @@ export async function GET() {
       return NextResponse.json(
         { error: "Seller profile not found." },
         { status: 404 }
+      );
+    }
+
+    if (seller.is_archived || seller.status === "suspended") {
+      return NextResponse.json(
+        { error: "This seller account is archived or suspended." },
+        { status: 403 }
       );
     }
 
@@ -149,7 +170,7 @@ export async function POST(request: Request) {
 
     const { data: seller, error: sellerError } = await supabase
       .from("sellers")
-      .select("id, status")
+      .select("id, status, is_archived, subscription_required")
       .eq("user_id", user.id)
       .maybeSingle();
 
@@ -157,7 +178,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: sellerError.message }, { status: 500 });
     }
 
-    if (!seller || seller.status !== "approved") {
+    if (!seller || seller.is_archived || seller.status !== "approved") {
       return NextResponse.json(
         { error: "Your seller account must be approved before adding products." },
         { status: 403 }
@@ -178,6 +199,145 @@ export async function POST(request: Request) {
       return NextResponse.json(
         { error: "Your vendor account is not active. Please contact support." },
         { status: 403 }
+      );
+    }
+
+    // Load the seller's latest subscription using the server-only admin client.
+    const adminDb = getAdminDatabase();
+
+    let { data: latestSubscription, error: subscriptionError } =
+      await adminDb
+        .from("seller_subscriptions")
+        .select("id, plan_id, plan_name, product_limit, commission_rate, starts_at, ends_at, grace_period_days, status")
+        .eq("seller_id", seller.id)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+    if (subscriptionError) {
+      console.error("Seller subscription check failed:", subscriptionError);
+      return NextResponse.json(
+        { error: "Unable to verify your plan. Please contact support." },
+        { status: 500 }
+      );
+    }
+
+    // Newly approved sellers with no subscription history receive the Free plan.
+    if (!latestSubscription) {
+      const { data: freePlan, error: freePlanError } = await adminDb
+        .from("seller_plans")
+        .select("id, name, product_limit, commission_rate")
+        .eq("slug", "free")
+        .eq("is_active", true)
+        .maybeSingle();
+
+      if (freePlanError || !freePlan) {
+        console.error("Free plan lookup failed:", freePlanError);
+        return NextResponse.json(
+          { error: "The Free plan is currently unavailable. Please contact support." },
+          { status: 500 }
+        );
+      }
+
+      const now = new Date();
+      const endsAt = new Date(now);
+      endsAt.setMonth(endsAt.getMonth() + 3);
+
+      const { data: createdSubscription, error: createSubscriptionError } =
+        await adminDb
+          .from("seller_subscriptions")
+          .insert({
+            seller_id: seller.id,
+            plan_id: freePlan.id,
+            plan_name: freePlan.name,
+            amount: 0,
+            currency: "TZS",
+            starts_at: now.toISOString(),
+            ends_at: endsAt.toISOString(),
+            grace_period_days: 0,
+            status: "active",
+            billing_type: "monthly",
+            duration_months: 1,
+            product_limit: freePlan.product_limit,
+            commission_rate: freePlan.commission_rate,
+            activated_at: now.toISOString(),
+          })
+          .select("id, plan_id, plan_name, product_limit, commission_rate, starts_at, ends_at, grace_period_days, status")
+          .single();
+
+      if (createSubscriptionError || !createdSubscription) {
+        console.error("Free plan activation failed:", createSubscriptionError);
+        return NextResponse.json(
+          { error: "Unable to activate the Free plan. Please contact support." },
+          { status: 500 }
+        );
+      }
+
+      latestSubscription = createdSubscription;
+    }
+
+    const now = Date.now();
+    const startTime = latestSubscription.starts_at
+      ? new Date(latestSubscription.starts_at).getTime()
+      : NaN;
+    const endTime = latestSubscription.ends_at
+      ? new Date(latestSubscription.ends_at).getTime()
+      : NaN;
+    const graceDays = Math.max(
+      0,
+      Number(latestSubscription.grace_period_days || 0)
+    );
+    const accessEndTime = endTime + graceDays * 24 * 60 * 60 * 1000;
+
+    const subscriptionValid =
+      latestSubscription.status?.toLowerCase() === "active" &&
+      Number.isFinite(startTime) &&
+      Number.isFinite(endTime) &&
+      now >= startTime &&
+      now <= accessEndTime;
+
+    if (!subscriptionValid) {
+      return NextResponse.json(
+        {
+          code: "SUBSCRIPTION_REQUIRED",
+          title: "Subscription renewal required",
+          error: "Your plan is not active or has expired. Please renew or upgrade your plan. Your existing products and order management remain accessible.",
+          action: "UPGRADE_SUBSCRIPTION",
+          plan: latestSubscription.plan_name,
+        },
+        { status: 402 }
+      );
+    }
+
+    // Count every product belonging to this seller, including pending and rejected products.
+    const { count: productCount, error: productCountError } = await adminDb
+      .from("products")
+      .select("id", { count: "exact", head: true })
+      .eq("vendor_id", vendor.id);
+
+    if (productCountError) {
+      console.error("Seller product count failed:", productCountError);
+      return NextResponse.json(
+        { error: "Unable to verify your product limit. Please try again." },
+        { status: 500 }
+      );
+    }
+
+    const productLimit = latestSubscription.product_limit;
+    const currentProductCount = productCount ?? 0;
+
+    if (productLimit !== null && currentProductCount >= Number(productLimit)) {
+      return NextResponse.json(
+        {
+          code: "PRODUCT_LIMIT_REACHED",
+          title: "Product limit reached",
+          error: `Your ${latestSubscription.plan_name} plan allows ${productLimit} products. You currently have ${currentProductCount}. Upgrade your plan to add more products. Your existing products and order management remain accessible.`,
+          action: "UPGRADE_SUBSCRIPTION",
+          plan: latestSubscription.plan_name,
+          product_limit: productLimit,
+          product_count: currentProductCount,
+        },
+        { status: 402 }
       );
     }
 

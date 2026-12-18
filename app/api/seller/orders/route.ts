@@ -31,7 +31,7 @@ async function getActiveVendor() {
 
   const { data: seller, error: sellerError } = await db
     .from("sellers")
-    .select("id,status")
+    .select("id,status,is_archived")
     .eq("user_id", user.id)
     .maybeSingle();
 
@@ -39,7 +39,7 @@ async function getActiveVendor() {
     return { error: sellerError.message, status: 500 as const };
   }
 
-  if (!seller || seller.status !== "approved") {
+  if (!seller || seller.is_archived || seller.status !== "approved") {
     return {
       error: "Your seller account must be approved to access seller orders.",
       status: 403 as const,

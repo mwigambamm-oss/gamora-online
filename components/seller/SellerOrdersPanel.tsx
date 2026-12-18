@@ -35,7 +35,7 @@ const nextStatus: Record<string, string> = {
   Processing: "Ready for Delivery",
 };
 
-export default function SellerOrdersPanel() {
+export default function SellerOrdersPanel({ compact = false }: { compact?: boolean }) {
   const { language } = useLanguage();
   const sw = language === "sw";
 
@@ -123,24 +123,26 @@ export default function SellerOrdersPanel() {
   };
 
   return (
-    <section className="mb-6 rounded-xl border bg-white p-6 shadow-sm">
+    <section className={compact ? "" : "mb-6 rounded-[1.6rem] border border-white bg-white p-6 shadow-[0_16px_45px_rgba(17,54,39,0.07)]"}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-lg font-bold text-gray-900">
-            {sw ? "Oda Zangu" : "My Orders"}
-          </h2>
-          <p className="mt-1 text-sm text-gray-500">
-            {sw
-              ? "Oda za wateja zilizoelekezwa kwenye duka lako."
-              : "Customer orders assigned to your store."}
-          </p>
-        </div>
+        {!compact && (
+          <div>
+            <h2 className="text-lg font-bold text-gray-900">
+              {sw ? "Oda Zangu" : "My Orders"}
+            </h2>
+            <p className="mt-1 text-sm text-gray-500">
+              {sw
+                ? "Oda za wateja zilizoelekezwa kwenye duka lako."
+                : "Customer orders assigned to your store."}
+            </p>
+          </div>
+        )}
 
         <button
           type="button"
           onClick={loadOrders}
           disabled={loading}
-          className="rounded-lg border px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+          className="rounded-xl border border-[#DCE9E0] bg-white px-4 py-2.5 text-sm font-bold text-[#174634] shadow-sm transition hover:border-emerald-300 hover:bg-emerald-50 disabled:opacity-50"
         >
           {loading
             ? (sw ? "Inapakia..." : "Loading...")
@@ -173,7 +175,7 @@ export default function SellerOrdersPanel() {
             return (
               <article
                 key={sellerOrder.id}
-                className="rounded-xl border border-gray-200 p-4"
+                className="rounded-[1.35rem] border border-[#E3ECE6] bg-gradient-to-br from-white to-[#F5FAF6] p-5 shadow-[0_8px_24px_rgba(17,54,39,0.04)] transition hover:border-emerald-200"
               >
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-3">
                   <div>
@@ -243,7 +245,7 @@ export default function SellerOrdersPanel() {
                     {sellerOrder.items.map((item) => (
                       <div
                         key={item.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 p-3"
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E7EFE9] bg-[#F3F8F4] p-3"
                       >
                         <div>
                           <p className="text-sm font-semibold text-gray-900">

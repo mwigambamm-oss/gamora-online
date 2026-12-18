@@ -19,6 +19,7 @@ const CustomersModule = dynamic(() => import("@/components/admin-new/CustomersMo
 const InventoryModule = dynamic(() => import("@/components/admin-new/InventoryModule"));
 const ProductsModule = dynamic(() => import("@/components/admin-new/ProductsModule"));
 const SellerManagementModule = dynamic(() => import("@/components/admin-new/SellerManagementModule"));
+const SellerBillingManagementModule = dynamic(() => import("@/components/admin-new/SellerBillingManagementModule"));
 const CategoriesModule = dynamic(() => import("@/components/admin-new/CategoriesModule"));
 const SalesChart = dynamic(() => import("@/components/admin-new/dashboard/SalesChart"));
 const TopProducts = dynamic(() => import("@/components/admin-new/dashboard/TopProducts"));
@@ -53,6 +54,7 @@ const menu = [
   "Orders",
   "Products",
   "Sellers",
+  "Seller Billing",
   "Categories",
   "Inventory",
   "Customers",
@@ -521,6 +523,8 @@ return (
               <ProductsModule focusProductId={focusProductId} />
             ) : active === "Sellers" ? (
               <SellerManagementModule />
+            ) : active === "Seller Billing" ? (
+              <SellerBillingManagementModule />
             ) : active === "Categories" ? (
               <CategoriesModule />
             ) : active === "Inventory" ? (

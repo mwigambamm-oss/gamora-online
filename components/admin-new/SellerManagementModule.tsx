@@ -21,6 +21,7 @@ type Seller = {
   created_at: string;
   vendor: Vendor | null;
   vendor_count: number;
+  is_archived?: boolean;
 };
 
 type Product = {
@@ -108,6 +109,64 @@ export default function SellerManagementModule() {
       await loadData();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Action failed.");
+    } finally {
+      setWorking(null);
+    }
+  }
+
+  async function manageSeller(seller: Seller, action: "edit" | "suspend" | "activate" | "archive" | "restore") {
+    let payload: Record<string, unknown> = {
+      type: "seller",
+      id: seller.id,
+      action,
+    };
+
+    if (action === "edit") {
+      const shop_name = window.prompt("Shop name:", seller.shop_name);
+      if (shop_name === null) return;
+      const owner_name = window.prompt("Owner name:", seller.owner_name || "");
+      if (owner_name === null) return;
+      const phone = window.prompt("Phone number:", seller.phone || "");
+      if (phone === null) return;
+      const email = window.prompt("Email:", seller.email || "");
+      if (email === null) return;
+      const location = window.prompt("Location:", seller.location || "");
+      if (location === null) return;
+
+      payload = { ...payload, shop_name, owner_name, phone, email, location };
+    } else {
+      const labels: Record<string, string> = {
+        suspend: "Suspend this seller? Their seller access will be disabled.",
+        activate: "Activate this seller again?",
+        archive: "Archive this seller? Their business history will be preserved.",
+        restore: "Restore this archived seller?",
+      };
+      if (!window.confirm(labels[action])) return;
+    }
+
+    const key = `seller-${seller.id}`;
+    setWorking(key);
+    setMessage("");
+
+    try {
+      const response = await fetch("/api/admin-new/seller-management", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "Seller update failed.");
+
+      setMessage(
+        action === "edit" ? "Seller details updated."
+        : action === "suspend" ? "Seller suspended."
+        : action === "activate" ? "Seller activated."
+        : action === "archive" ? "Seller archived."
+        : "Seller restored."
+      );
+      await loadData();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Seller update failed.");
     } finally {
       setWorking(null);
     }
@@ -201,8 +260,8 @@ export default function SellerManagementModule() {
                 </div>
 
                 <div className="flex flex-col items-start gap-2 md:items-end">
-                  <span className={`rounded-full px-3 py-1 text-xs font-bold ${seller.status === "approved" ? "bg-emerald-100 text-emerald-700" : seller.status === "rejected" ? "bg-red-100 text-red-700" : "bg-amber-100 text-amber-700"}`}>
-                    {seller.status}
+                  <span className={`rounded-full px-3 py-1 text-xs font-bold ${seller.is_archived ? "bg-slate-200 text-slate-700" : seller.status === "approved" ? "bg-emerald-100 text-emerald-700" : seller.status === "rejected" ? "bg-red-100 text-red-700" : seller.status === "suspended" ? "bg-orange-100 text-orange-700" : "bg-amber-100 text-amber-700"}`}>
+                    {seller.is_archived ? "archived" : seller.status}
                   </span>
                   {seller.status === "pending" && (
                     <div className="flex gap-2">
@@ -222,6 +281,50 @@ export default function SellerManagementModule() {
                       </button>
                     </div>
                   )}
+                  <div className="flex flex-wrap gap-2 md:justify-end">
+                    <button
+                      disabled={working === `seller-${seller.id}`}
+                      onClick={() => manageSeller(seller, "edit")}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-semibold text-slate-700 disabled:opacity-50"
+                    >
+                      Edit
+                    </button>
+                    {seller.status === "approved" && !seller.is_archived && (
+                      <button
+                        disabled={working === `seller-${seller.id}`}
+                        onClick={() => manageSeller(seller, "suspend")}
+                        className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800 disabled:opacity-50"
+                      >
+                        Suspend
+                      </button>
+                    )}
+                    {seller.status === "suspended" && !seller.is_archived && (
+                      <button
+                        disabled={working === `seller-${seller.id}`}
+                        onClick={() => manageSeller(seller, "activate")}
+                        className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                      >
+                        Activate
+                      </button>
+                    )}
+                    {!seller.is_archived ? (
+                      <button
+                        disabled={working === `seller-${seller.id}`}
+                        onClick={() => manageSeller(seller, "archive")}
+                        className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 disabled:opacity-50"
+                      >
+                        Archive
+                      </button>
+                    ) : (
+                      <button
+                        disabled={working === `seller-${seller.id}`}
+                        onClick={() => manageSeller(seller, "restore")}
+                        className="rounded-lg border border-emerald-300 bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-800 disabled:opacity-50"
+                      >
+                        Restore
+                      </button>
+                    )}
+                  </div>
                 </div>
               </div>
               {hasSellerVendorMismatch(seller) && (

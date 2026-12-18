@@ -52,6 +52,45 @@ type Product = {
   image: string | null;
 };
 
+type SellerAnalytics = {
+  range: string;
+  summary: {
+    totalOrders: number;
+    completedOrders: number;
+    pendingOrders: number;
+    cancelledOrders: number;
+    revenue: number;
+    commission: number;
+    payout: number;
+    commissionRate: number;
+    productsSold: number;
+    averageOrderValue: number;
+    uniqueCustomers: number;
+  };
+  chart: { date: string; amount: number }[];
+  topProducts: {
+    product_id: number | null;
+    name: string;
+    quantity: number;
+    revenue: number;
+  }[];
+  customers: {
+    name: string;
+    phone: string | null;
+    orders: number;
+    spent: number;
+  }[];
+  recentOrders: {
+    id: number;
+    order_id: number;
+    status: string;
+    subtotal: number;
+    created_at: string;
+    order_number: string;
+    customer_name: string;
+  }[];
+};
+
 export default function SellerDashboardClient() {
   const router = useRouter();
   const { language, setLanguage } = useLanguage();
@@ -64,6 +103,10 @@ export default function SellerDashboardClient() {
   const [seller, setSeller] = useState<Seller | null>(null);
   const [subscription, setSubscription] = useState<SellerSubscription | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
+  const [analytics, setAnalytics] = useState<SellerAnalytics | null>(null);
+  const [analyticsRange, setAnalyticsRange] = useState("30d");
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState("");
   const [error, setError] = useState("");
   const [editingProfile, setEditingProfile] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -150,6 +193,45 @@ export default function SellerDashboardClient() {
     loadDashboard();
   }, [loadDashboard]);
 
+  useEffect(() => {
+    if (!seller || seller.status?.toLowerCase() !== "approved") return;
+
+    let cancelled = false;
+
+    async function loadAnalytics() {
+      setAnalyticsLoading(true);
+      setAnalyticsError("");
+
+      try {
+        const response = await fetch(
+          `/api/seller/analytics?range=${encodeURIComponent(analyticsRange)}`,
+          { cache: "no-store" }
+        );
+        const result = await response.json();
+
+        if (!response.ok) {
+          throw new Error(result.error || "Unable to load sales analytics.");
+        }
+
+        if (!cancelled) setAnalytics(result);
+      } catch (err) {
+        if (!cancelled) {
+          setAnalyticsError(
+            err instanceof Error ? err.message : "Unable to load analytics."
+          );
+        }
+      } finally {
+        if (!cancelled) setAnalyticsLoading(false);
+      }
+    }
+
+    loadAnalytics();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [seller, analyticsRange]);
+
   async function saveProfile(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSavingProfile(true);
@@ -220,12 +302,18 @@ export default function SellerDashboardClient() {
       : "—";
 
   const navItems = [
-    { label: sw ? "Dashibodi" : "Dashboard", href: "#overview", icon: "▦" },
-    { label: sw ? "Bidhaa" : "Products", href: "#products", icon: "□" },
-    { label: sw ? "Oda" : "Orders", href: "#orders", icon: "▤" },
-    { label: sw ? "Mipangilio ya Duka" : "Store Settings", href: "#store-settings", icon: "⚙" },
-    { label: sw ? "Boresha Mpango" : "Upgrade Plan", href: "#upgrade-plan", icon: "◇" },
-    { label: sw ? "Msaada" : "Support", href: "#support", icon: "?" },
+    { label: sw ? "Muhtasari" : "Overview", href: "#overview", icon: "▦", group: "WORKSPACE" },
+    { label: sw ? "Mauzo na Takwimu" : "Sales & Analytics", href: "#analytics", icon: "▥", group: "WORKSPACE" },
+    { label: sw ? "Oda" : "Orders", href: "#orders", icon: "▤", group: "WORKSPACE" },
+    { label: sw ? "Bidhaa" : "Products", href: "#products", icon: "□", group: "CATALOG" },
+    { label: sw ? "Usimamizi wa Stock" : "Inventory", href: "#inventory", icon: "▧", group: "CATALOG" },
+    { label: sw ? "Wateja" : "Customers", href: "#customers", icon: "♙", group: "BUSINESS" },
+    { label: sw ? "Fedha na Malipo" : "Finance & Payouts", href: "#finance", icon: "◈", group: "BUSINESS" },
+    { label: sw ? "Ripoti" : "Reports", href: "#reports", icon: "▤", group: "BUSINESS" },
+    { label: sw ? "Matangazo" : "Promotions", href: "#promotions", icon: "◇", group: "BUSINESS" },
+    { label: sw ? "Mipangilio ya Duka" : "Store Settings", href: "#store-settings", icon: "⚙", group: "MANAGEMENT" },
+    { label: sw ? "Usajili na Mpango" : "Subscription", href: "#upgrade-plan", icon: "◉", group: "MANAGEMENT" },
+    { label: sw ? "Msaada" : "Support", href: "#support", icon: "?", group: "MANAGEMENT" },
   ];
 
   if (loading) {
@@ -263,25 +351,50 @@ export default function SellerDashboardClient() {
             {sw ? "Menyu Kuu" : "Main Menu"}
           </div>
 
-          <nav className="flex-1 space-y-1 px-3">
-            {navItems.map((item, index) => (
-              <a
-                key={item.href}
-                href={item.href}
-                onClick={() => {
-                  setActiveSection(item.href.slice(1));
-                  setMobileMenuOpen(false);
-                }}
-                className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-semibold transition ${
-                  activeSection === item.href.slice(1)
-                    ? "bg-gradient-to-r from-[#C5F36B] to-[#8FE0A8] text-[#09251B] shadow-[0_8px_24px_rgba(157,229,113,0.18)]"
-                    : "text-emerald-50/65 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <span className="flex h-6 w-6 items-center justify-center text-base">{item.icon}</span>
-                {item.label}
-              </a>
-            ))}
+          <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-5">
+            {["WORKSPACE", "CATALOG", "BUSINESS", "MANAGEMENT"].map((group) => {
+              const items = navItems.filter((item) => item.group === group);
+              return (
+                <div key={group} className="mb-4">
+                  <p className="px-4 pb-2 pt-3 text-[9px] font-black uppercase tracking-[0.2em] text-emerald-200/40">
+                    {group === "WORKSPACE"
+                      ? (sw ? "KAZI KUU" : "WORKSPACE")
+                      : group === "CATALOG"
+                        ? (sw ? "KATALOGI" : "CATALOG")
+                        : group === "BUSINESS"
+                          ? (sw ? "BIASHARA" : "BUSINESS")
+                          : (sw ? "USIMAMIZI" : "MANAGEMENT")}
+                  </p>
+                  <div className="space-y-1">
+                    {items.map((item) => {
+                      const active = activeSection === item.href.slice(1);
+                      return (
+                        <a
+                          key={item.href}
+                          href={item.href}
+                          aria-current={active ? "page" : undefined}
+                          onClick={() => {
+                            setActiveSection(item.href.slice(1));
+                            setMobileMenuOpen(false);
+                          }}
+                          className={`group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition duration-200 ${
+                            active
+                              ? "bg-gradient-to-r from-[#C5F36B] to-[#8FE0A8] text-[#09251B] shadow-[0_8px_24px_rgba(157,229,113,0.16)]"
+                              : "text-emerald-50/65 hover:translate-x-0.5 hover:bg-white/10 hover:text-white"
+                          }`}
+                        >
+                          <span className={`flex h-7 w-7 items-center justify-center rounded-lg text-base ${
+                            active ? "bg-white/40" : "bg-white/[0.06] group-hover:bg-white/10"
+                          }`}>{item.icon}</span>
+                          <span className="flex-1">{item.label}</span>
+                          {active && <span className="text-xs">●</span>}
+                        </a>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
           </nav>
 
           <div className="border-t border-gray-100 p-4">
@@ -577,38 +690,119 @@ export default function SellerDashboardClient() {
 
             {activeSection === "overview" && (
               <>
-<section className="mb-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {[
-                {
-                  label: sw ? "Bidhaa Zote" : "Total Products",
-                  value: products.length,
-                },
-                {
-                  label: sw ? "Zilizoidhinishwa" : "Approved Products",
-                  value: products.filter((p) => p.approval_status === "approved").length,
-                },
-                {
-                  label: sw ? "Zinazosubiri" : "Pending Products",
-                  value: products.filter((p) => p.approval_status === "pending").length,
-                },
-                {
-                  label: sw ? "Jumla ya Mauzo" : "Total Sales",
-                  value: `TZS ${Number(seller.total_sales || 0).toLocaleString("en-TZ")}`,
-                },
-              ].map((item, index) => (
-                <article key={item.label} className={`group relative isolate overflow-hidden rounded-[1.5rem] border p-5 shadow-[0_14px_38px_rgba(18,48,35,0.07)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_22px_48px_rgba(18,48,35,0.13)] ${
-                  [
-                    "border-emerald-100 bg-gradient-to-br from-[#E0F6E9] via-white to-[#C9EED8]",
-                    "border-sky-100 bg-gradient-to-br from-[#E4F2FF] via-white to-[#D6E9FF]",
-                    "border-amber-100 bg-gradient-to-br from-[#FFF2D9] via-white to-[#FFE6B7]",
-                    "border-violet-100 bg-gradient-to-br from-[#F0E9FF] via-white to-[#E4D9FF]"
-                  ][index]
-                }`}>
-                  <div className="pointer-events-none absolute -right-8 -top-10 -z-10 h-32 w-32 rounded-full bg-white/70 blur-2xl transition duration-500 group-hover:scale-150" />
-                  <p className="text-[11px] font-extrabold uppercase tracking-[0.12em] text-[#60766B]">{item.label}</p>
-                  <p className="mt-4 break-words text-2xl font-black tracking-tight text-[#102D22] sm:text-3xl">{item.value}</p>
-                </article>
-              ))}
+<section className="mb-8">
+              <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#779187]">
+                    {sw ? "UTENDAJI WA BIASHARA" : "BUSINESS PERFORMANCE"}
+                  </p>
+                  <h2 className="mt-1 text-xl font-black tracking-tight text-[#123D2E]">
+                    {sw ? "Muhtasari wa duka" : "Store performance"}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection("analytics")}
+                  className="text-xs font-extrabold text-[#08734B] hover:underline"
+                >
+                  {sw ? "Angalia takwimu zote →" : "View all analytics →"}
+                </button>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                {[
+                  {
+                    label: sw ? "Mapato ya Mauzo" : "Sales Revenue",
+                    value: `TZS ${Number(analytics?.summary.revenue || 0).toLocaleString("en-TZ")}`,
+                    detail: sw ? "Oda zilizokamilika" : "Completed orders only",
+                    section: "analytics",
+                    icon: "↗",
+                    tone: "from-[#E0F6E9] to-white border-emerald-100",
+                  },
+                  {
+                    label: sw ? "Oda Zote" : "Total Orders",
+                    value: analytics?.summary.totalOrders ?? "—",
+                    detail: sw ? "Oda za kipindi hiki" : "Orders in selected period",
+                    section: "orders",
+                    icon: "▤",
+                    tone: "from-[#E4F2FF] to-white border-sky-100",
+                  },
+                  {
+                    label: sw ? "Oda Zinazosubiri" : "Pending Orders",
+                    value: analytics?.summary.pendingOrders ?? "—",
+                    detail: sw ? "Zinahitaji ufuatiliaji" : "Require attention",
+                    section: "orders",
+                    icon: "◷",
+                    tone: "from-[#FFF2D9] to-white border-amber-100",
+                  },
+                  {
+                    label: sw ? "Bidhaa Zilizouzwa" : "Products Sold",
+                    value: analytics?.summary.productsSold ?? "—",
+                    detail: sw ? "Idadi ya vipande vilivyouzwa" : "Completed item quantities",
+                    section: "analytics",
+                    icon: "□",
+                    tone: "from-[#F0E9FF] to-white border-violet-100",
+                  },
+                  {
+                    label: sw ? "Oda Zilizokamilika" : "Completed Orders",
+                    value: analytics?.summary.completedOrders ?? "—",
+                    detail: sw ? "Mauzo yaliyokamilika" : "Successfully completed",
+                    section: "orders",
+                    icon: "✓",
+                    tone: "from-[#DDF7F1] to-white border-teal-100",
+                  },
+                  {
+                    label: sw ? "Bidhaa Zote" : "Total Products",
+                    value: products.length,
+                    detail: `${products.filter((p) => p.approval_status === "approved").length} ${sw ? "zimeidhinishwa" : "approved"}`,
+                    section: "products",
+                    icon: "▧",
+                    tone: "from-[#EAF0FF] to-white border-indigo-100",
+                  },
+                  {
+                    label: sw ? "Wateja" : "Customers",
+                    value: analytics?.summary.uniqueCustomers ?? "—",
+                    detail: sw ? "Wateja wa kipindi hiki" : "Customers in selected period",
+                    section: "customers",
+                    icon: "♙",
+                    tone: "from-[#FCEAF3] to-white border-pink-100",
+                  },
+                  {
+                    label: sw ? "Thamani ya Oda Wastani" : "Average Order Value",
+                    value: analytics
+                      ? `TZS ${Number(analytics.summary.averageOrderValue || 0).toLocaleString("en-TZ")}`
+                      : "—",
+                    detail: sw ? "Kwa oda iliyokamilika" : "Per completed order",
+                    section: "analytics",
+                    icon: "◈",
+                    tone: "from-[#E5F3F5] to-white border-cyan-100",
+                  },
+                ].map((item) => (
+                  <button
+                    key={item.label}
+                    type="button"
+                    onClick={() => setActiveSection(item.section)}
+                    className={`group relative min-w-0 overflow-hidden rounded-2xl border bg-gradient-to-br ${item.tone} p-5 text-left shadow-[0_8px_26px_rgba(18,48,35,0.045)] transition duration-200 hover:-translate-y-1 hover:shadow-[0_16px_34px_rgba(18,48,35,0.11)] focus:outline-none focus:ring-2 focus:ring-[#0F766E] focus:ring-offset-2`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-black uppercase tracking-[0.12em] text-[#60766B]">{item.label}</span>
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-white/80 text-sm font-black text-[#08734B] shadow-sm">{item.icon}</span>
+                    </div>
+                    <p className="mt-4 break-words text-2xl font-black tracking-tight text-[#102D22]">
+                      {analyticsLoading && item.section !== "products" ? "…" : item.value}
+                    </p>
+                    <div className="mt-3 flex items-center justify-between gap-2">
+                      <span className="text-[10px] font-semibold text-[#71847B]">{item.detail}</span>
+                      <span className="text-sm font-black text-[#08734B] transition group-hover:translate-x-1">→</span>
+                    </div>
+                  </button>
+                ))}
+              </div>
+              {analyticsError && (
+                <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800">
+                  {analyticsError}
+                </p>
+              )}
             </section>
               </>
             )}
@@ -862,6 +1056,271 @@ export default function SellerDashboardClient() {
               </div>
             </section>
               </>
+            )}
+
+
+            {activeSection === "analytics" && (
+              <section id="analytics" className="mb-6 space-y-5 scroll-mt-24">
+                <div className="flex flex-wrap items-end justify-between gap-4">
+                  <div>
+                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#779187]">PERFORMANCE INTELLIGENCE</p>
+                    <h2 className="mt-1 text-2xl font-black text-[#123D2E]">{sw ? "Mauzo na Takwimu" : "Sales & Analytics"}</h2>
+                    <p className="mt-1 text-sm text-gray-500">{sw ? "Fuatilia utendaji wa duka lako kwa kutumia oda halisi." : "Track your store performance using real seller order data."}</p>
+                  </div>
+                  <select
+                    value={analyticsRange}
+                    onChange={(e) => setAnalyticsRange(e.target.value)}
+                    className="rounded-xl border border-[#DCE7E1] bg-white px-4 py-3 text-sm font-bold text-[#123D2E] outline-none focus:border-[#0F766E]"
+                  >
+                    <option value="today">{sw ? "Leo" : "Today"}</option>
+                    <option value="7d">{sw ? "Siku 7" : "Last 7 Days"}</option>
+                    <option value="30d">{sw ? "Siku 30" : "Last 30 Days"}</option>
+                    <option value="12m">{sw ? "Miezi 12" : "Last 12 Months"}</option>
+                  </select>
+                </div>
+
+                {analyticsError && <div className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">{analyticsError}</div>}
+
+                <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                  {[
+                    { label: sw ? "Mapato" : "Revenue", value: analytics?.summary.revenue },
+                    { label: sw ? "Commission ya Gamora" : "Gamora Commission", value: analytics?.summary.commission },
+                    { label: sw ? "Makadirio ya Malipo" : "Estimated Payout", value: analytics?.summary.payout },
+                    { label: sw ? "Thamani wastani ya oda" : "Average Order Value", value: analytics?.summary.averageOrderValue },
+                  ].map((item) => (
+                    <div key={item.label} className="rounded-2xl border border-[#E2EDE6] bg-white p-5 shadow-sm">
+                      <p className="text-xs font-bold uppercase tracking-wide text-gray-500">{item.label}</p>
+                      <p className="mt-3 break-words text-xl font-black text-[#123D2E]">
+                        {analytics ? `TZS ${Number(item.value || 0).toLocaleString("en-TZ")}` : "—"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="rounded-2xl border border-[#E2EDE6] bg-white p-5 shadow-sm sm:p-6">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <h3 className="font-extrabold text-[#123D2E]">{sw ? "Mwenendo wa Mauzo" : "Sales Trend"}</h3>
+                      <p className="mt-1 text-xs text-gray-500">{sw ? "Mapato ya oda zilizokamilika" : "Revenue from completed seller orders"}</p>
+                    </div>
+                    {analyticsLoading && <span className="text-xs font-semibold text-[#0F766E]">{sw ? "Inapakia..." : "Updating..."}</span>}
+                  </div>
+                  {!analytics?.chart.length ? (
+                    <div className="mt-6 rounded-xl bg-[#F5F8F6] p-10 text-center text-sm text-gray-500">
+                      {sw ? "Hakuna mauzo yaliyokamilika katika kipindi hiki." : "No completed sales in this period yet."}
+                    </div>
+                  ) : (
+                    <div className="mt-7 flex h-56 items-end gap-2 overflow-x-auto border-b border-gray-100 pb-2">
+                      {analytics.chart.map((point) => {
+                        const max = Math.max(...analytics.chart.map((entry) => entry.amount), 1);
+                        const height = Math.max(5, (point.amount / max) * 100);
+                        return (
+                          <div key={point.date} className="group flex h-full min-w-[34px] flex-1 flex-col items-center justify-end gap-2">
+                            <span className="hidden whitespace-nowrap text-[9px] font-bold text-[#0F766E] group-hover:block">
+                              {Number(point.amount).toLocaleString("en-TZ")}
+                            </span>
+                            <div
+                              title={`${point.date}: TZS ${Number(point.amount).toLocaleString("en-TZ")}`}
+                              className="w-full max-w-12 rounded-t-lg bg-gradient-to-t from-[#0B5B40] to-[#8DDBA5] transition hover:brightness-110"
+                              style={{ height: `${height}%` }}
+                            />
+                            <span className="max-w-full truncate text-[9px] text-gray-400">{point.date.slice(5)}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid gap-5 xl:grid-cols-2">
+                  <div className="rounded-2xl border border-[#E2EDE6] bg-white p-5 shadow-sm">
+                    <h3 className="font-extrabold text-[#123D2E]">{sw ? "Bidhaa Zinazouza Zaidi" : "Top Selling Products"}</h3>
+                    <div className="mt-4 divide-y divide-gray-100">
+                      {!analytics?.topProducts.length ? (
+                        <p className="py-8 text-center text-sm text-gray-500">{sw ? "Bado hakuna mauzo ya bidhaa." : "No product sales recorded yet."}</p>
+                      ) : analytics.topProducts.map((product, index) => (
+                        <div key={`${product.product_id}-${index}`} className="flex items-center justify-between gap-3 py-3">
+                          <div className="flex min-w-0 items-center gap-3">
+                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#E8F4EC] text-xs font-black text-[#08734B]">{index + 1}</span>
+                            <span className="truncate text-sm font-bold text-gray-800">{product.name}</span>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="text-sm font-black text-[#123D2E]">{product.quantity} {sw ? "pcs" : "sold"}</p>
+                            <p className="text-[10px] text-gray-500">TZS {Number(product.revenue).toLocaleString("en-TZ")}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-[#E2EDE6] bg-white p-5 shadow-sm">
+                    <h3 className="font-extrabold text-[#123D2E]">{sw ? "Oda za Hivi Karibuni" : "Recent Orders"}</h3>
+                    <div className="mt-4 divide-y divide-gray-100">
+                      {!analytics?.recentOrders.length ? (
+                        <p className="py-8 text-center text-sm text-gray-500">{sw ? "Hakuna oda katika kipindi hiki." : "No orders in this period."}</p>
+                      ) : analytics.recentOrders.slice(0, 6).map((order) => (
+                        <div key={order.id} className="flex items-center justify-between gap-3 py-3">
+                          <div className="min-w-0">
+                            <p className="truncate text-sm font-bold text-gray-800">{order.order_number}</p>
+                            <p className="truncate text-xs text-gray-500">{order.customer_name}</p>
+                          </div>
+                          <div className="shrink-0 text-right">
+                            <p className="text-sm font-black text-[#123D2E]">TZS {Number(order.subtotal).toLocaleString("en-TZ")}</p>
+                            <p className="text-[10px] font-bold text-[#0F766E]">{order.status}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <p className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-xs leading-5 text-blue-800">
+                  {sw
+                    ? "Kumbuka: Mapato yanatokana na oda zilizokamilika. Makadirio ya malipo ni baada ya commission ya Gamora; si uthibitisho wa fedha zilizokwisha lipwa."
+                    : "Note: Revenue includes completed orders only. Estimated payout is after Gamora commission and does not confirm that funds have been settled."}
+                </p>
+              </section>
+            )}
+
+            {activeSection === "inventory" && (
+              <section id="inventory" className="mb-6 rounded-2xl border border-[#E2EDE6] bg-white p-5 shadow-sm sm:p-7">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-xl font-black text-[#123D2E]">{sw ? "Usimamizi wa Stock" : "Inventory Management"}</h2>
+                    <p className="mt-1 text-sm text-gray-500">{sw ? "Fuatilia bidhaa zilizoisha na stock inayohitaji kuongezwa." : "Monitor stock levels and products that need replenishment."}</p>
+                  </div>
+                  <Link href="/seller/products/new" className="rounded-xl bg-[#0B5B40] px-4 py-2.5 text-xs font-extrabold text-white hover:bg-[#084832]">+ {sw ? "Bidhaa Mpya" : "Add Product"}</Link>
+                </div>
+                <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                  {[
+                    { label: sw ? "Bidhaa Zote" : "Total Products", value: products.length },
+                    { label: sw ? "Stock Imeisha" : "Out of Stock", value: products.filter((p) => Number(p.stock || 0) <= 0).length },
+                    { label: sw ? "Stock Ndogo (1–5)" : "Low Stock (1–5)", value: products.filter((p) => Number(p.stock || 0) > 0 && Number(p.stock || 0) <= 5).length },
+                  ].map((item) => (
+                    <div key={item.label} className="rounded-xl bg-[#F3F8F4] p-4">
+                      <p className="text-xs font-bold text-gray-500">{item.label}</p>
+                      <p className="mt-2 text-2xl font-black text-[#123D2E]">{item.value}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-5 overflow-x-auto">
+                  <table className="w-full min-w-[540px] text-left text-sm">
+                    <thead className="bg-[#F4F8F5] text-[10px] uppercase tracking-wider text-gray-500">
+                      <tr><th className="px-4 py-3">{sw ? "Bidhaa" : "Product"}</th><th className="px-4 py-3">SKU / ID</th><th className="px-4 py-3">Stock</th><th className="px-4 py-3">{sw ? "Hali" : "Status"}</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {products.map((product) => (
+                        <tr key={product.id}>
+                          <td className="px-4 py-3 font-bold text-gray-800">{product.name}</td>
+                          <td className="px-4 py-3 text-gray-500">#{product.id}</td>
+                          <td className="px-4 py-3 font-bold">{Number(product.stock || 0)}</td>
+                          <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${Number(product.stock || 0) <= 0 ? "bg-red-50 text-red-700" : Number(product.stock || 0) <= 5 ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>{Number(product.stock || 0) <= 0 ? (sw ? "Imeisha" : "Out of stock") : Number(product.stock || 0) <= 5 ? (sw ? "Stock ndogo" : "Low stock") : (sw ? "Inapatikana" : "In stock")}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!products.length && <p className="p-8 text-center text-sm text-gray-500">{sw ? "Bado hakuna bidhaa." : "No products available."}</p>}
+                </div>
+                <p className="mt-4 text-xs text-gray-500">{sw ? "Kumbuka: Hapa unaangalia stock iliyopo. Mabadiliko ya stock yatafanywa kupitia utaratibu wa bidhaa uliopo." : "Note: This view monitors current stock. Stock updates remain subject to the existing product management workflow."}</p>
+              </section>
+            )}
+
+            {activeSection === "customers" && (
+              <section id="customers" className="mb-6 rounded-2xl border border-[#E2EDE6] bg-white p-5 shadow-sm sm:p-7">
+                <h2 className="text-xl font-black text-[#123D2E]">{sw ? "Wateja wa Duka" : "Store Customers"}</h2>
+                <p className="mt-1 text-sm text-gray-500">{sw ? "Wateja walioweka oda katika kipindi kilichochaguliwa." : "Customers who placed orders in the selected analytics period."}</p>
+                <div className="mt-5 overflow-x-auto">
+                  <table className="w-full min-w-[560px] text-left text-sm">
+                    <thead className="bg-[#F4F8F5] text-[10px] uppercase tracking-wider text-gray-500">
+                      <tr><th className="px-4 py-3">{sw ? "Mteja" : "Customer"}</th><th className="px-4 py-3">{sw ? "Simu" : "Phone"}</th><th className="px-4 py-3">{sw ? "Oda" : "Orders"}</th><th className="px-4 py-3">{sw ? "Matumizi" : "Completed Spend"}</th></tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100">
+                      {(analytics?.customers || []).map((customer, index) => (
+                        <tr key={`${customer.phone || customer.name}-${index}`}>
+                          <td className="px-4 py-3 font-bold text-gray-800">{customer.name}</td>
+                          <td className="px-4 py-3 text-gray-600">{customer.phone || "—"}</td>
+                          <td className="px-4 py-3">{customer.orders}</td>
+                          <td className="px-4 py-3 font-bold text-[#123D2E]">TZS {Number(customer.spent).toLocaleString("en-TZ")}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  {!analytics?.customers.length && <p className="p-8 text-center text-sm text-gray-500">{sw ? "Hakuna taarifa za wateja katika kipindi hiki." : "No customer records for this period."}</p>}
+                </div>
+              </section>
+            )}
+
+            {activeSection === "finance" && (
+              <section id="finance" className="mb-6 space-y-5">
+                <div>
+                  <h2 className="text-xl font-black text-[#123D2E]">{sw ? "Fedha na Malipo" : "Finance & Payouts"}</h2>
+                  <p className="mt-1 text-sm text-gray-500">{sw ? "Muhtasari wa mapato na makato ya duka lako." : "A clear breakdown of seller revenue and platform commission."}</p>
+                </div>
+                <div className="grid gap-4 md:grid-cols-3">
+                  {[
+                    { label: sw ? "Mapato Yaliyokamilika" : "Completed Revenue", value: analytics?.summary.revenue, tone: "bg-emerald-50 border-emerald-100" },
+                    { label: sw ? "Commission ya Gamora" : "Gamora Commission", value: analytics?.summary.commission, tone: "bg-amber-50 border-amber-100" },
+                    { label: sw ? "Makadirio ya Salio" : "Estimated Seller Payout", value: analytics?.summary.payout, tone: "bg-sky-50 border-sky-100" },
+                  ].map((item) => (
+                    <div key={item.label} className={`rounded-2xl border ${item.tone} p-5`}>
+                      <p className="text-xs font-bold text-gray-600">{item.label}</p>
+                      <p className="mt-3 break-words text-2xl font-black text-[#123D2E]">{analytics ? `TZS ${Number(item.value || 0).toLocaleString("en-TZ")}` : "—"}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="rounded-2xl border border-[#E2EDE6] bg-white p-5">
+                  <h3 className="font-extrabold text-[#123D2E]">{sw ? "Maelezo ya Makato" : "Commission Breakdown"}</h3>
+                  <div className="mt-4 flex flex-wrap justify-between gap-3 border-b border-gray-100 py-3 text-sm">
+                    <span className="text-gray-500">{sw ? "Kiwango cha commission" : "Commission rate"}</span>
+                    <strong>{Number(analytics?.summary.commissionRate || seller.commission_rate || 0)}%</strong>
+                  </div>
+                  <div className="flex flex-wrap justify-between gap-3 py-3 text-sm">
+                    <span className="text-gray-500">{sw ? "Salio la seller kwenye profile" : "Seller profile balance"}</span>
+                    <strong>TZS {Number(seller.balance || 0).toLocaleString("en-TZ")}</strong>
+                  </div>
+                  <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs leading-5 text-amber-900">
+                    {sw ? "Makadirio ya malipo si uthibitisho wa payout. Historia ya malipo halisi itaonyeshwa baada ya kuunganishwa na mfumo wa settlement." : "Estimated payout is not proof of settlement. Actual payout history will only be shown once connected to the verified settlement records."}
+                  </p>
+                </div>
+              </section>
+            )}
+
+            {activeSection === "reports" && (
+              <section id="reports" className="mb-6 rounded-2xl border border-[#E2EDE6] bg-white p-5 shadow-sm sm:p-7">
+                <h2 className="text-xl font-black text-[#123D2E]">{sw ? "Ripoti za Biashara" : "Business Reports"}</h2>
+                <p className="mt-1 text-sm text-gray-500">{sw ? "Muhtasari wa utendaji kwa kipindi ulichochagua." : "A snapshot of your business performance for the selected period."}</p>
+                <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  {[
+                    { label: sw ? "Oda Zote" : "Total Orders", value: analytics?.summary.totalOrders },
+                    { label: sw ? "Zilizokamilika" : "Completed Orders", value: analytics?.summary.completedOrders },
+                    { label: sw ? "Zilizoghairiwa" : "Cancelled Orders", value: analytics?.summary.cancelledOrders },
+                    { label: sw ? "Bidhaa Zilizouzwa" : "Units Sold", value: analytics?.summary.productsSold },
+                    { label: sw ? "Wateja wa Kipekee" : "Unique Customers", value: analytics?.summary.uniqueCustomers },
+                    { label: sw ? "Mapato" : "Revenue", value: analytics ? `TZS ${Number(analytics.summary.revenue).toLocaleString("en-TZ")}` : "—" },
+                  ].map((item) => (
+                    <div key={item.label} className="rounded-xl bg-[#F3F8F4] p-4">
+                      <p className="text-xs font-bold text-gray-500">{item.label}</p>
+                      <p className="mt-2 break-words text-xl font-black text-[#123D2E]">{item.value ?? "—"}</p>
+                    </div>
+                  ))}
+                </div>
+                <button type="button" onClick={() => setActiveSection("analytics")} className="mt-5 rounded-xl bg-[#0B5B40] px-5 py-3 text-xs font-extrabold text-white hover:bg-[#084832]">
+                  {sw ? "Fungua uchambuzi wa mauzo →" : "Open detailed sales analytics →"}
+                </button>
+              </section>
+            )}
+
+            {activeSection === "promotions" && (
+              <section id="promotions" className="mb-6 rounded-2xl border border-[#E2EDE6] bg-white p-6 shadow-sm sm:p-8">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#E8F4EC] text-xl text-[#08734B]">◇</div>
+                <h2 className="mt-4 text-xl font-black text-[#123D2E]">{sw ? "Matangazo na Promotions" : "Promotions & Campaigns"}</h2>
+                <p className="mt-2 max-w-xl text-sm leading-6 text-gray-500">
+                  {sw ? "Hapa ndipo utakapoweza kusimamia ofa, punguzo na kampeni za bidhaa zako. Mfumo wa kampeni bado haujaunganishwa." : "This workspace is reserved for managing product offers, discounts and store campaigns. Campaign management is not connected yet."}
+                </p>
+                <div className="mt-5 rounded-xl border border-dashed border-[#C9DCD0] bg-[#F7FAF8] p-6">
+                  <p className="text-sm font-bold text-[#123D2E]">{sw ? "Hakuna kampeni zilizowekwa" : "No campaigns configured"}</p>
+                  <p className="mt-1 text-xs text-gray-500">{sw ? "Hakuna matangazo yanayoendelea kwa sasa." : "There are no active promotions at this time."}</p>
+                </div>
+              </section>
             )}
 
             {activeSection === "support" && (

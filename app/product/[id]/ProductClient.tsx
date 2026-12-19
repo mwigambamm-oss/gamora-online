@@ -42,6 +42,19 @@ type Product = {
   likes?: number;
 };
 
+import VerifiedBadge from "@/components/VerifiedBadge";
+import InlineProductChat from "@/components/chat/InlineProductChat";
+
+type SellerStore = {
+  storeName: string;
+  contactName: string | null;
+  isOfficial: boolean;
+  verified: boolean;
+  phone: string | null;
+  storeSlug?: string;
+  vendorId?: string | null;
+};
+
 type Review = {
   id: number;
   product_id: number;
@@ -110,6 +123,9 @@ export default function ProductPage({
       : storedSpecifications;
 
   const [related, setRelated] = useState<Product[]>([]);
+  const [sellerStore, setSellerStore] = useState<SellerStore | null>(null);
+  const [sellerInfoOpen, setSellerInfoOpen] = useState(false);
+  const [sellerChatOpen, setSellerChatOpen] = useState(false);
 
   const [activeImage, setActiveImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
@@ -173,50 +189,36 @@ if (!item) {
 }
 
 setProduct(item);
+setSellerStore(null);
+fetch(`/api/products/${productId}/seller`, { cache: "no-store" })
+  .then(async (response) => response.ok ? response.json() : null)
+  .then((result) => setSellerStore(result?.seller || null))
+  .catch((error) => {
+    console.error("Failed to load seller store:", error);
+    setSellerStore(null);
+  });
 
-      // LOAD PERSISTENT LIKES + ORDERS
-      // Logged-in users read their Like directly from Supabase.
-      setLikes(
-        Math.max(200, Number(item.likes || 200))
-      );
-
+      // LOAD GAMORA GLOBAL LIKES + ORDERS
       setOrders(
-        Math.max(
-          300,
-          Number(item.orders_count || 300)
-        )
+        Math.max(300, Number(item.orders_count || 300))
       );
 
       try {
-        const {
-          data: { user },
-        } = await supabase.auth.getUser();
-
-        if (user) {
-          const { data: likeRow, error: likeError } =
-            await supabase
-              .from("product_likes")
-              .select("id")
-              .eq("product_id", productId)
-              .eq("user_id", user.id)
-              .maybeSingle();
-
-          if (likeError) {
-            console.error(
-              "Failed to load user Like:",
-              likeError
-            );
-          } else {
-            setLiked(Boolean(likeRow));
-          }
-        } else {
-          setLiked(false);
-        }
-      } catch (error) {
-        console.error(
-          "Failed to load product Like:",
-          error
+        const response = await fetch(
+          `/api/products/${productId}/like`,
+          { cache: "no-store" }
         );
+
+        const likeState = await response.json();
+
+        if (!response.ok) {
+          throw new Error(likeState.error || "Failed to load Likes.");
+        }
+
+        setLikes(Number(likeState.likes || item.likes || 200));
+        setLiked(false);
+      } catch (error) {
+        console.error("Failed to load global product Likes:", error);
       }
 
       setSelectedColor([]);
@@ -576,9 +578,7 @@ const selectedColorSizeLines = selectedColor.flatMap((color) =>
     }
   }
 
-  /*
-   * ADD TO CART
-   */
+  /* ADD TO CART */
   function addToCart() {
     if (!product) return;
 
@@ -837,60 +837,40 @@ const selectedColorSizeLines = selectedColor.flatMap((color) =>
   async function toggleLike() {
     if (!product || likeLoading) return;
 
-    const previousLiked = liked;
-    const nextLiked = !previousLiked;
+    const previousLikes = likes;
 
-    // Instant UI update.
-    setLiked(nextLiked);
-    setLikes((current) =>
-      Math.max(200, current + (nextLiked ? 1 : -1))
-    );
+    // Update the interface immediately.
     setLikeLoading(true);
+    setLikes((current) => current + 1);
 
     try {
-      const {
-        data: { user },
-        error: userError,
-      } = await supabase.auth.getUser();
-
-      if (userError) {
-        throw new Error(userError.message);
-      }
-
-      if (!user) {
-        throw new Error("Please login to like this product.");
-      }
-
-      if (nextLiked) {
-        const { error } = await supabase
-          .from("product_likes")
-          .insert({
-            product_id: product.id,
-            user_id: user.id,
-          });
-
-        if (error && error.code !== "23505") {
-          throw new Error(error.message);
+      const response = await fetch(
+        `/api/products/${product.id}/like`,
+        {
+          method: "POST",
+          cache: "no-store",
         }
-      } else {
-        const { error } = await supabase
-          .from("product_likes")
-          .delete()
-          .eq("product_id", product.id)
-          .eq("user_id", user.id);
-
-        if (error) {
-          throw new Error(error.message);
-        }
-      }
-    } catch (error) {
-      // Roll back only when Supabase fails.
-      setLiked(previousLiked);
-      setLikes((current) =>
-        Math.max(200, current + (previousLiked ? 1 : -1))
       );
 
-      console.error("Like error:", error);
+      const likeState = await response.json();
+
+      if (!response.ok) {
+        throw new Error(likeState.error || "Failed to update Likes.");
+      }
+
+      // Synchronize with the authoritative global Supabase count.
+      const confirmedLikes = Number(likeState.likes);
+
+      if (!Number.isFinite(confirmedLikes)) {
+        throw new Error("Invalid Likes count received from server.");
+      }
+
+      setLikes(confirmedLikes);
+      setLiked(false);
+    } catch (error) {
+      // Roll back the optimistic update if the server request fails.
+      setLikes(previousLikes);
+      console.error("Global Like error:", error);
     } finally {
       setLikeLoading(false);
     }
@@ -1163,16 +1143,9 @@ const selectedColorSizeLines = selectedColor.flatMap((color) =>
               <button
                 type="button"
                 onClick={toggleLike}
-                aria-label={
-                  liked
-                    ? t("Unlike this product", "Ondoa Like")
-                    : t("Like this product", "Like bidhaa hii")
-                }
-                className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-[11px] font-medium transition ${
-                  liked
-                    ? "border-red-200 bg-red-50 text-[#E30613]"
-                    : "border-red-200 bg-white text-[#E30613] hover:bg-red-50"
-                }`}
+                aria-label={t("Like this product", "Like bidhaa hii")}
+                className="inline-flex items-center gap-1.5 rounded-md border border-red-200 bg-white px-3 py-1.5 text-[11px] font-medium text-[#E30613] transition hover:bg-red-50 disabled:opacity-60"
+                disabled={likeLoading}
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
@@ -1788,21 +1761,131 @@ const selectedColorSizeLines = selectedColor.flatMap((color) =>
               </div>
             )}
 
-            <div className="mt-4 flex w-full gap-2 sm:w-auto">
+            {sellerStore && (
+              <section className="mt-6 overflow-hidden rounded-2xl border border-[#DDEBE2] bg-white shadow-[0_10px_30px_rgba(20,75,48,0.07)]">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAF1EC] bg-gradient-to-r from-[#F2F8F4] to-white px-4 py-3">
+                  <div>
+                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#668273]">
+                      {t("Seller Store", "Duka la Muuzaji")}
+                    </p>
+                    <p className="mt-0.5 text-sm font-bold text-[#173D2B]">
+                      {t("Shop directly from this seller", "Nunua moja kwa moja kwa muuzaji huyu")}
+                    </p>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-[#D4E9DA] bg-[#F0F8F2] px-2.5 py-1 text-[10px] font-semibold text-[#247347]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#29965B]" />
+                    {sellerStore.isOfficial
+                      ? t("Official Store", "Duka Rasmi")
+                      : t("Verified Seller", "Muuzaji Aliyethibitishwa")}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-[#E8F3EC] text-[#17633F]">
+                      <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden="true">
+                        <path d="M3 10.5 4.5 4h15L21 10.5M5 10.5V20h14v-9.5M9 20v-6h6v6M3 10.5a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"/>
+                      </svg>
+                    </div>
+                    <div className="min-w-0">
+                      <h3 className="flex min-w-0 items-center gap-1.5 text-sm font-semibold text-slate-900">
+                        <span className="truncate">{sellerStore.storeName}</span>
+                        {sellerStore.verified && (
+                          <button
+                            type="button"
+                            onClick={() => setSellerInfoOpen((open) => !open)}
+                            aria-label={t("View verified seller details", "Angalia taarifa za muuzaji aliyethibitishwa")}
+                            aria-expanded={sellerInfoOpen}
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full transition hover:bg-blue-50 focus:outline-none focus:ring-2 focus:ring-blue-400"
+                            title={t("Verified store details", "Taarifa za duka lililothibitishwa")}
+                          >
+                            <VerifiedBadge className="h-[15px] w-[15px]" />
+                          </button>
+                        )}
+                      </h3>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        {sellerStore.contactName
+                          ? `${t("Managed by", "Msimamizi")}: ${sellerStore.contactName}`
+                          : t("Gamora Online Marketplace Seller", "Muuzaji wa Gamora Online")}
+                      </p>
+                    </div>
+                  </div>
+
+                  <span className="text-[11px] font-medium text-slate-500">
+                    {t("Tap the blue badge for store details", "Bonyeza alama ya bluu kuona taarifa za duka")}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-2 border-t border-[#EAF1EC] bg-white px-3 py-3">
+                  <button
+                    type="button"
+                    onClick={() => setSellerChatOpen(true)}
+                    className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-[#17633F] px-4 py-2.5 text-xs font-bold text-white transition hover:bg-[#104D30] sm:flex-none"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" aria-hidden="true">
+                      <path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.8-3.2A7.5 7.5 0 1 1 20 11.5Z" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"/>
+                      <path d="M8.5 11.5h7M8.5 14.5h4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/>
+                    </svg>
+                    {t("Chat with Seller", "Chat na Muuzaji")}
+                  </button>
+                  <a
+                    href={sellerStore.isOfficial ? "/store/official" : `/store/${sellerStore.storeSlug || ""}`}
+                    className="inline-flex min-h-10 flex-1 items-center justify-center rounded-xl border border-[#D6E7DC] bg-[#F5FAF6] px-4 py-2.5 text-xs font-bold text-[#176344] transition hover:bg-[#E8F4EC] sm:flex-none"
+                  >
+                    {t("View Store", "Tazama Duka")}
+                  </a>
+                </div>
+
+                {sellerInfoOpen && (
+                  <div className="border-t border-[#EAF1EC] bg-[#F8FBF9] px-3 py-3 sm:px-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-semibold text-slate-800">
+                          {sellerStore.isOfficial
+                            ? t("Official Gamora Online Store", "Duka Rasmi la Gamora Online")
+                            : t("Verified by Gamora Online", "Imethibitishwa na Gamora Online")}
+                        </p>
+                        <p className="mt-0.5 text-[11px] text-slate-500">
+                          {t("This store has passed marketplace verification.", "Duka hili limepitia uthibitisho wa marketplace.")}
+                        </p>
+                      </div>
+                      {sellerStore.phone && (
+                        <a
+                          href={`tel:${sellerStore.phone.replace(/[^+\d]/g, "")}`}
+                          className="inline-flex min-h-9 items-center gap-2 rounded-lg border border-[#D7E5DC] bg-white px-3 py-2 text-xs font-semibold text-[#17633F] hover:bg-[#F0F7F2]"
+                        >
+                          <span aria-hidden="true">☎</span>
+                          {sellerStore.phone}
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                )}
+              </section>
+            )}
+
+            {sellerChatOpen && product && sellerStore && (
+              <InlineProductChat
+                productId={product.id}
+                sellerName={sellerStore.storeName}
+                onClose={() => setSellerChatOpen(false)}
+              />
+            )}
+
+            <div className="mt-4 flex w-full flex-wrap gap-2 sm:w-auto">
               <button
                 type="button"
                 onClick={addToCart}
-                className="rounded-md bg-[#E30613] px-5 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-red-700"
+                className="rounded-xl bg-[#E30613] px-5 py-3 text-xs font-semibold text-white shadow-sm transition hover:bg-red-700"
               >
-                🛒 {t("Add", "Ongeza")}
+                {t("Add to Cart", "Ongeza Kikapuni")}
               </button>
-
               <button
                 type="button"
                 onClick={buyNow}
-                className="rounded-md border border-[#E30613] px-5 py-2.5 text-xs font-semibold text-[#E30613] hover:bg-red-50"
+                className="rounded-xl border border-[#E30613] px-5 py-3 text-xs font-semibold text-[#E30613] transition hover:bg-red-50"
               >
-                ⚡ {t("Buy", "Nunua")}
+                {t("Buy Now", "Nunua Sasa")}
               </button>
             </div>
 

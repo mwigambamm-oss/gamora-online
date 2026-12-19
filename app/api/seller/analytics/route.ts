@@ -40,6 +40,7 @@ function getRangeStart(range: string) {
 }
 
 export async function GET(request: Request) {
+  let diagnosticStage = "authentication";
   try {
     const auth = await createSupabaseServerClient();
     const { data: { user }, error: authError } = await auth.auth.getUser();
@@ -48,6 +49,7 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: "Please log in." }, { status: 401 });
     }
 
+    diagnosticStage = "seller database lookup";
     const db = getAdminDatabase();
 
     const { data: seller, error: sellerError } = await db
@@ -65,6 +67,7 @@ export async function GET(request: Request) {
       );
     }
 
+    diagnosticStage = "vendor lookup";
     const { data: vendor, error: vendorError } = await db
       .from("vendors")
       .select("id,status")
@@ -86,6 +89,7 @@ export async function GET(request: Request) {
     const selectedRange = allowedRanges.includes(range) ? range : "30d";
     const startDate = getRangeStart(selectedRange);
 
+    diagnosticStage = "vendor orders query";
     const { data: vendorOrders, error: ordersError } = await db
       .from("vendor_orders")
       .select("id,order_id,status,subtotal,created_at")
@@ -102,6 +106,7 @@ export async function GET(request: Request) {
     let orderItems: any[] = [];
 
     if (orderIds.length) {
+      diagnosticStage = "order details and items queries";
       const [detailsResult, itemsResult] = await Promise.all([
         db.from("orders")
           .select("id,order_number,customer_name,customer_phone,status,created_at")
@@ -217,6 +222,7 @@ export async function GET(request: Request) {
       customer_name: detailsMap.get(row.order_id)?.customer_name || "Customer",
     }));
 
+    diagnosticStage = "response formatting";
     return NextResponse.json({
       range: selectedRange,
       summary: {
@@ -239,10 +245,20 @@ export async function GET(request: Request) {
         .slice(0, 10),
       recentOrders,
     });
-  } catch (error) {
-    console.error("Seller analytics GET error:", error);
+  } catch (error: any) {
+    const diagnostic = {
+      stage: diagnosticStage,
+      message: error?.message ?? String(error),
+      code: error?.code ?? null,
+      details: error?.details ?? null,
+      hint: error?.hint ?? null,
+      stack: error?.stack ?? null,
+    };
+
+    console.error("SELLER_ANALYTICS_DIAGNOSTIC " + JSON.stringify(diagnostic));
+
     return NextResponse.json(
-      { error: "Unable to load seller analytics." },
+      { error: "Unable to load seller analytics.", diagnostic },
       { status: 500 }
     );
   }

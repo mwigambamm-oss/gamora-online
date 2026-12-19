@@ -259,6 +259,16 @@ export default function AccountPage() {
             >
               ♡ My Wishlist
             </button>
+
+            <button
+              type="button"
+              onClick={() => router.push("/messages")}
+              className="flex w-full items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-left text-sm font-semibold text-emerald-900 hover:bg-emerald-100"
+            >
+              <span>✉ Messages</span>
+              <span aria-hidden="true">→</span>
+            </button>
+
           </div>
 
           <button

@@ -8,6 +8,9 @@ import { useLanguage } from "@/components/providers/LanguageProvider";
 import SellerOrdersPanel from "@/components/seller/SellerOrdersPanel";
 import SellerBillingPanel from "@/components/seller/SellerBillingPanel";
 
+import VerifiedBadge from "@/components/VerifiedBadge";
+import ChatWorkspace from "@/components/chat/ChatWorkspace";
+
 type Seller = {
   id: number;
   shop_name: string;
@@ -305,6 +308,7 @@ export default function SellerDashboardClient() {
     { label: sw ? "Muhtasari" : "Overview", href: "#overview", icon: "▦", group: "WORKSPACE" },
     { label: sw ? "Mauzo na Takwimu" : "Sales & Analytics", href: "#analytics", icon: "▥", group: "WORKSPACE" },
     { label: sw ? "Oda" : "Orders", href: "#orders", icon: "▤", group: "WORKSPACE" },
+    { label: sw ? "Ujumbe" : "Messages", href: "#messages", icon: "✉", group: "WORKSPACE" },
     { label: sw ? "Bidhaa" : "Products", href: "#products", icon: "□", group: "CATALOG" },
     { label: sw ? "Usimamizi wa Stock" : "Inventory", href: "#inventory", icon: "▧", group: "CATALOG" },
     { label: sw ? "Wateja" : "Customers", href: "#customers", icon: "♙", group: "BUSINESS" },
@@ -338,25 +342,29 @@ export default function SellerDashboardClient() {
           />
         )}
 
-        <aside className={`fixed inset-y-0 left-0 z-50 flex w-64 shrink-0 flex-col border-r border-white/10 bg-gradient-to-b from-[#061B16] via-[#09271F] to-[#0B3D30] text-white shadow-[18px_0_55px_rgba(4,25,19,0.12)] transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 ${
+        <aside className={`fixed inset-y-0 left-0 z-50 flex w-60 max-w-[85vw] shrink-0 flex-col border-r border-white/10 bg-gradient-to-b from-[#061B16] via-[#09271F] to-[#0B3D30] text-white shadow-[18px_0_55px_rgba(4,25,19,0.12)] transition-transform duration-200 md:sticky md:top-0 md:h-screen md:translate-x-0 ${
           mobileMenuOpen ? "translate-x-0" : "-translate-x-full"
         }`}>
-          <div className="flex h-20 items-center border-b border-white/10 px-6">
+          <div className="flex h-16 items-center border-b border-white/10 px-5">
             <Link href="/" className="flex items-center">
-              <img src="/gamora-online-logo.png" alt="Gamora Online" className="h-10 max-w-[155px] object-contain" />
+              <img src="/gamora-online-logo.png" alt="Gamora Online" className="h-8 max-w-[135px] object-contain" />
             </Link>
           </div>
 
-          <div className="px-5 pb-3 pt-7 text-[10px] font-extrabold uppercase tracking-[0.22em] text-emerald-200/50">
+          <div className="px-4 pb-2 pt-4 text-[10px] font-extrabold uppercase tracking-[0.22em] text-emerald-200/50">
             {sw ? "Menyu Kuu" : "Main Menu"}
           </div>
 
-          <nav className="flex-1 space-y-1 overflow-y-auto px-3 pb-5">
+          <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 pb-3">
             {["WORKSPACE", "CATALOG", "BUSINESS", "MANAGEMENT"].map((group) => {
-              const items = navItems.filter((item) => item.group === group);
+              const items = navItems
+                .filter((item) => item.group === group)
+                .filter((item, index, list) =>
+                  list.findIndex((entry) => entry.href === item.href) === index
+                );
               return (
-                <div key={group} className="mb-4">
-                  <p className="px-4 pb-2 pt-3 text-[9px] font-black uppercase tracking-[0.2em] text-emerald-200/40">
+                <div key={group} className="mb-2">
+                  <p className="px-3 pb-1 pt-2 text-[9px] font-black uppercase tracking-[0.2em] text-emerald-200/40">
                     {group === "WORKSPACE"
                       ? (sw ? "KAZI KUU" : "WORKSPACE")
                       : group === "CATALOG"
@@ -365,7 +373,7 @@ export default function SellerDashboardClient() {
                           ? (sw ? "BIASHARA" : "BUSINESS")
                           : (sw ? "USIMAMIZI" : "MANAGEMENT")}
                   </p>
-                  <div className="space-y-1">
+                  <div className="space-y-0.5">
                     {items.map((item) => {
                       const active = activeSection === item.href.slice(1);
                       return (
@@ -377,13 +385,13 @@ export default function SellerDashboardClient() {
                             setActiveSection(item.href.slice(1));
                             setMobileMenuOpen(false);
                           }}
-                          className={`group flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13px] font-semibold transition duration-200 ${
+                          className={`group flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-semibold transition duration-200 ${
                             active
                               ? "bg-gradient-to-r from-[#C5F36B] to-[#8FE0A8] text-[#09251B] shadow-[0_8px_24px_rgba(157,229,113,0.16)]"
                               : "text-emerald-50/65 hover:translate-x-0.5 hover:bg-white/10 hover:text-white"
                           }`}
                         >
-                          <span className={`flex h-7 w-7 items-center justify-center rounded-lg text-base ${
+                          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-sm ${
                             active ? "bg-white/40" : "bg-white/[0.06] group-hover:bg-white/10"
                           }`}>{item.icon}</span>
                           <span className="flex-1">{item.label}</span>
@@ -397,8 +405,8 @@ export default function SellerDashboardClient() {
             })}
           </nav>
 
-          <div className="border-t border-gray-100 p-4">
-            <a href="https://wa.me/255798555221" target="_blank" rel="noreferrer" className="group block rounded-2xl border border-white/10 bg-white/[0.07] p-4 transition duration-300 hover:-translate-y-1 hover:border-emerald-300/40 hover:bg-white/[0.12]">
+          <div className="border-t border-white/10 p-3">
+            <a href="https://wa.me/255798555221" target="_blank" rel="noreferrer" className="group block rounded-xl border border-white/10 bg-white/[0.07] p-3 transition duration-300 hover:-translate-y-1 hover:border-emerald-300/40 hover:bg-white/[0.12]">
               <p className="text-sm font-extrabold text-white">{sw ? "Unahitaji msaada?" : "Need help?"}</p>
               <p className="mt-1 text-xs leading-5 text-emerald-100/55">{sw ? "Wasiliana na timu ya Gamora." : "Contact the Gamora support team."}</p>
               <span className="mt-3 inline-block text-xs font-extrabold text-[#C5F36B]">{sw ? "Pata Msaada →" : "Get Support →"}</span>
@@ -408,14 +416,14 @@ export default function SellerDashboardClient() {
 
         <div className="min-w-0 flex-1">
           <header className="sticky top-0 z-30 border-b border-[#DCE7E1]/80 bg-white/90 shadow-[0_5px_25px_rgba(10,40,28,0.035)] backdrop-blur-xl">
-            <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-5 py-4">
+            <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-3 sm:px-5 sm:py-3">
               <div className="flex min-w-0 items-center gap-3">
                 <button
                   type="button"
                   aria-label="Open navigation"
                   aria-expanded={mobileMenuOpen}
                   onClick={() => setMobileMenuOpen(true)}
-                  className="rounded-lg border border-gray-200 px-3 py-2 text-lg text-gray-700 md:hidden"
+                  className="rounded-lg border border-gray-200 px-2.5 py-1.5 text-base text-gray-700 md:hidden"
                 >
                   ☰
                 </button>
@@ -458,7 +466,10 @@ export default function SellerDashboardClient() {
             </div>
             <div className="rounded-2xl border border-white/15 bg-white/[0.08] px-5 py-4 backdrop-blur-md">
               <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-emerald-100/55">{sw ? "Duka lako" : "YOUR STORE"}</p>
-              <p className="mt-1 max-w-[220px] truncate text-lg font-extrabold tracking-tight">{seller?.shop_name || "Gamora Seller"}</p>
+              <p className="mt-1 flex max-w-[260px] items-center gap-1.5 truncate text-lg font-extrabold tracking-tight">
+                <span className="truncate">{seller?.shop_name || "Gamora Seller"}</span>
+                {seller?.status === "approved" && <VerifiedBadge className="h-5 w-5 shrink-0" />}
+              </p>
               <p className="mt-1 text-xs text-[#C5F36B]">{sw ? "Akaunti ya muuzaji" : "Seller account"}</p>
             </div>
           </div>
@@ -499,8 +510,9 @@ export default function SellerDashboardClient() {
                   <p className="text-xs font-bold uppercase tracking-wider text-gray-400">
                     {sw ? "Duka lako" : "Your store"}
                   </p>
-                  <h2 className="mt-2 text-2xl font-extrabold text-gray-900">
-                    {seller.shop_name}
+                  <h2 className="mt-2 flex items-center gap-2 text-2xl font-extrabold text-gray-900">
+                    <span>{seller.shop_name}</span>
+                    {seller.status === "approved" && <VerifiedBadge className="h-6 w-6 shrink-0" />}
                   </h2>
                   <p className="mt-1 text-sm text-gray-500">
                     {seller.location} {seller.phone ? `· ${seller.phone}` : ""}
@@ -805,6 +817,38 @@ export default function SellerDashboardClient() {
               )}
             </section>
               </>
+            )}
+
+            {approved && activeSection === "messages" && (
+              <section id="messages" className="mb-6 overflow-hidden rounded-[1.6rem] border border-[#DFEAE3] bg-white shadow-[0_16px_45px_rgba(17,54,39,0.07)]">
+                <div className="border-b border-[#E7EEE9] px-5 py-5 sm:px-7">
+                  <h2 className="text-xl font-black text-[#123D2E]">
+                    {sw ? "Ujumbe wa Wateja" : "Customer Messages"}
+                  </h2>
+                  <p className="mt-1 text-sm text-gray-500">
+                    {sw ? "Wasiliana moja kwa moja na wateja wako." : "Chat directly with customers interested in your products."}
+                  </p>
+                </div>
+                <div className="p-2 sm:p-4">
+                  <ChatWorkspace mode="seller" />
+                </div>
+              </section>
+            )}
+
+            {approved && activeSection === "messages" && (
+              <section id="messages" className="mb-6 overflow-hidden rounded-[1.6rem] border border-[#DFEAE3] bg-white shadow-[0_16px_45px_rgba(17,54,39,0.07)]">
+                <div className="border-b border-[#E7EEE9] px-5 py-5 sm:px-7">
+                  <h2 className="text-xl font-black text-[#123D2E]">
+                    {sw ? "Ujumbe wa Wateja" : "Customer Messages"}
+                  </h2>
+                  <p className="mt-1 text-sm text-gray-500">
+                    {sw ? "Wasiliana moja kwa moja na wateja wako." : "Chat directly with customers interested in your products."}
+                  </p>
+                </div>
+                <div className="p-2 sm:p-4">
+                  <ChatWorkspace mode="seller" />
+                </div>
+              </section>
             )}
 
             {approved && activeSection === "orders" && (

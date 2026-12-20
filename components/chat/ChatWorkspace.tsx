@@ -281,6 +281,17 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
   return (
     <main className="min-h-[75vh] bg-gradient-to-br from-[#F0F7F2] via-white to-[#EAF4ED] px-2 py-4 sm:px-6 sm:py-8">
       <div className="mx-auto max-w-7xl">
+        {mode !== "buyer" && (
+          <div className="mb-3">
+            <h2 className="text-lg font-extrabold text-[#173B2B]">
+              Customer Messages
+            </h2>
+            <p className="mt-1 text-sm text-slate-500">
+              Chat directly with customers interested in your products.
+            </p>
+          </div>
+        )}
+
         <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
           <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-700">
             GAMORA ONLINE · MARKETPLACE
@@ -289,11 +300,9 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
             Messages
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            {mode === "admin"
-              ? "Manage conversations about official Gamora Online products."
-              : mode === "seller"
-                ? "Communicate directly with your customers."
-                : "Communicate directly with buyers and sellers."}
+            {mode !== "buyer"
+              ? "Communicate directly with your customers."
+              : "Communicate directly with buyers and sellers."}
           </p>
         </div>
 
@@ -304,7 +313,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
         )}
 
         <div className={`grid min-h-[720px] overflow-hidden rounded-[26px] border border-[#DCE9DF] bg-white shadow-[0_25px_80px_rgba(15,50,35,0.12)] ${
-          mode === "seller"
+          mode !== "buyer"
             ? "md:grid-cols-[260px_minmax(0,1fr)] xl:grid-cols-[280px_minmax(0,1fr)_260px]"
             : "md:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[310px_minmax(0,1fr)]"
         }`}>
@@ -555,7 +564,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
             )}
           </section>
 
-          {mode === "seller" && (
+          {mode !== "buyer" && (
             <aside className="hidden border-l border-[#E5ECE7] bg-[#FAFCFA] xl:block">
               <div className="border-b border-[#E5ECE7] bg-white px-5 py-5">
                 <h2 className="text-sm font-extrabold text-[#173B2B]">Customer Profile</h2>

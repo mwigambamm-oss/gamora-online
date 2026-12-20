@@ -210,7 +210,7 @@ export default function InlineProductChat({
 
   return (
     <div className="fixed bottom-16 right-2 z-[100] flex w-[min(320px,calc(100vw-16px))] sm:bottom-6 sm:right-6">
-      <section className="flex h-[min(440px,calc(100dvh-100px))] max-h-[calc(100dvh-100px)] w-full flex-col overflow-hidden rounded-[18px] border border-[#DCE9DF] bg-white shadow-[0_18px_55px_rgba(0,0,0,0.22)]">
+      <section className="flex h-[min(380px,calc(100dvh-100px))] max-h-[calc(100dvh-100px)] w-full flex-col overflow-hidden rounded-[18px] border border-[#DCE9DF] bg-white shadow-[0_18px_55px_rgba(0,0,0,0.22)]">
         <header className="relative flex items-center justify-between border-b border-[#E0ECE3] bg-gradient-to-r from-[#EAF6EE] via-white to-[#F2F9F4] px-4 py-3">
           <div className="min-w-0">
             <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#15945D]">

@@ -61,6 +61,16 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
   const [otherTyping, setOtherTyping] = useState(false);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const container = messagesContainerRef.current;
+    if (!container || !selectedId) return;
+    const frame = window.requestAnimationFrame(() => {
+      container.scrollTo({ top: container.scrollHeight, behavior: "smooth" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [messages, otherTyping, selectedId]);
 
   const selected = conversations.find((item) => item.id === selectedId);
 
@@ -481,7 +491,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
                   </div>
                 </header>
 
-                <div className="flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-7">
+                <div ref={messagesContainerRef} className="flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-7">
                   <div className="mx-auto w-fit rounded-full bg-white/80 px-3 py-1 text-[10px] text-slate-400">
                     {new Date(selected.last_message_at).toLocaleDateString()}
                   </div>

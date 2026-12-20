@@ -11,6 +11,7 @@ import { formatCurrency as baseFormatCurrency, type Currency } from "@/lib/curre
 import { useCurrencyRate } from "@/lib/hooks/useCurrencyRate";
 import { getHomepageProducts, searchProducts, shuffleProducts, type Product } from "@/lib/products";
 import { supabase } from "@/lib/supabase";
+import BuyerInboxWidget from "@/components/chat/BuyerInboxWidget";
 import {
   useEffect,
   useMemo,
@@ -2821,6 +2822,7 @@ export default function HomePage() {
 
   </div>
 </footer>
+      <BuyerInboxWidget />
     </main>
   );
 }

@@ -207,8 +207,8 @@ export default function InlineProductChat({
   ];
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-end justify-center bg-[#102D22]/55 p-0 backdrop-blur-[3px] sm:items-center sm:p-4">
-      <section className="flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-[28px] border border-[#DCE9DF] bg-white shadow-[0_28px_90px_rgba(0,0,0,0.24)] sm:max-h-[88vh] sm:rounded-[26px]">
+    <div className="fixed bottom-16 right-2 z-[100] flex w-[min(360px,calc(100vw-16px))] sm:bottom-6 sm:right-6">
+      <section className="flex h-[min(520px,calc(100dvh-100px))] max-h-[calc(100dvh-100px)] w-full flex-col overflow-hidden rounded-[22px] border border-[#DCE9DF] bg-white shadow-[0_18px_55px_rgba(0,0,0,0.22)]">
         <header className="relative flex items-center justify-between border-b border-[#E0ECE3] bg-gradient-to-r from-[#EAF6EE] via-white to-[#F2F9F4] px-5 py-5">
           <div className="min-w-0">
             <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#15945D]">
@@ -229,7 +229,7 @@ export default function InlineProductChat({
           </button>
         </header>
 
-        <div className="min-h-[260px] flex-1 space-y-4 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#EDF7F0] via-[#F8FBF9] to-[#F3F8F4] px-4 py-6">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#EDF7F0] via-[#F8FBF9] to-[#F3F8F4] px-3 py-4">
           {otherTyping && (
             <div className="flex w-fit items-center gap-2 rounded-2xl rounded-bl-md border border-emerald-100 bg-white px-4 py-3 text-xs font-medium text-emerald-800 shadow-sm">
               <span>Seller is typing</span>

@@ -240,7 +240,6 @@ export async function POST(request: NextRequest) {
         .select("*")
         .eq("buyer_id", user.id)
         .eq("seller_user_id", officialUserId)
-        .eq("product_id", product.id)
         .is("vendor_id", null)
         .maybeSingle();
 
@@ -266,7 +265,6 @@ export async function POST(request: NextRequest) {
           .select("*")
           .eq("buyer_id", user.id)
           .eq("seller_user_id", officialUserId)
-          .eq("product_id", product.id)
           .is("vendor_id", null)
           .maybeSingle();
 
@@ -315,8 +313,8 @@ export async function POST(request: NextRequest) {
       .from("chat_conversations")
       .select("*")
       .eq("buyer_id", user.id)
+      .eq("seller_user_id", vendor.user_id)
       .eq("vendor_id", vendor.id)
-      .eq("product_id", product.id)
       .maybeSingle();
 
     if (existingError) throw existingError;
@@ -340,8 +338,8 @@ export async function POST(request: NextRequest) {
         .from("chat_conversations")
         .select("*")
         .eq("buyer_id", user.id)
+        .eq("seller_user_id", vendor.user_id)
         .eq("vendor_id", vendor.id)
-        .eq("product_id", product.id)
         .maybeSingle();
 
       if (raceError) throw raceError;

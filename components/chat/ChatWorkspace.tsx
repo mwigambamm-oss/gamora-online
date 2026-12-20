@@ -9,7 +9,7 @@ type Conversation = {
   buyer_id: string;
   seller_user_id: string;
   product_id: number;
-  role: "buyer" | "seller";
+  role: "buyer" | "seller" | "admin";
   last_message_at: string;
   unread_count?: number;
   product: {
@@ -36,7 +36,7 @@ type Message = {
   created_at: string;
 };
 
-function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" }) {
+function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
   const searchParams = useSearchParams();
   const initialId = searchParams.get("conversation");
 
@@ -60,7 +60,11 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" }) {
   const selected = conversations.find((item) => item.id === selectedId);
 
   const loadConversations = useCallback(async () => {
-    const response = await fetch(`/api/chat/conversations?role=${mode}`, {
+    const inboxUrl = mode === "admin"
+      ? "/api/admin-new/messages"
+      : `/api/chat/conversations?role=${mode}`;
+
+    const response = await fetch(inboxUrl, {
       cache: "no-store",
     });
     const result = await response.json();
@@ -72,7 +76,11 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" }) {
   }, [mode]);
 
   const loadMessages = useCallback(async (id: string) => {
-    const response = await fetch(`/api/chat/conversations/${id}/messages`, {
+    const messagesUrl = mode === "admin"
+      ? `/api/admin-new/messages/${id}`
+      : `/api/chat/conversations/${id}/messages`;
+
+    const response = await fetch(messagesUrl, {
       cache: "no-store",
     });
     const result = await response.json();
@@ -95,7 +103,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" }) {
       );
       await loadConversations();
     }
-  }, [loadConversations]);
+  }, [loadConversations, mode]);
 
   useEffect(() => {
     let alive = true;
@@ -229,14 +237,15 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" }) {
         attachmentPath = await uploadAttachment(selectedFile, selectedId);
       }
 
-      const response = await fetch(
-        `/api/chat/conversations/${selectedId}/messages`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ body, attachmentPath }),
-        }
-      );
+      const sendUrl = mode === "admin"
+        ? `/api/admin-new/messages/${selectedId}`
+        : `/api/chat/conversations/${selectedId}/messages`;
+
+      const response = await fetch(sendUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ body, attachmentPath }),
+      });
 
       const result = await response.json();
 
@@ -280,7 +289,11 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" }) {
             Messages
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Communicate directly with buyers and sellers.
+            {mode === "admin"
+              ? "Manage conversations about official Gamora Online products."
+              : mode === "seller"
+                ? "Communicate directly with your customers."
+                : "Communicate directly with buyers and sellers."}
           </p>
         </div>
 
@@ -343,7 +356,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" }) {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-bold text-[#173B2B]">
-                      {mode === "seller"
+                      {mode !== "buyer"
                         ? conversation.buyer?.name || "Customer"
                         : conversation.product?.name || `Product #${conversation.product_id}`}
                     </p>
@@ -375,7 +388,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" }) {
                   </div>
                   <div className="min-w-0">
                     <h2 className="truncate text-sm font-extrabold text-[#173B2B]">
-                      {mode === "seller"
+                      {mode !== "buyer"
                         ? selected.buyer?.name || "Customer"
                         : "Seller"}
                     </h2>
@@ -650,7 +663,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" }) {
 export default function ChatWorkspace({
   mode = "buyer",
 }: {
-  mode?: "buyer" | "seller";
+  mode?: "buyer" | "seller" | "admin";
 }) {
   return (
     <Suspense

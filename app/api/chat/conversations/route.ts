@@ -14,6 +14,36 @@ export async function GET(request: NextRequest) {
     }
 
     const role = new URL(request.url).searchParams.get("role");
+    let sellerVendorId: string | null = null;
+
+    if (role === "seller") {
+      const { data: vendor, error: vendorError } = await supabase
+        .from("vendors")
+        .select("id,status")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (vendorError) throw vendorError;
+
+      const { data: seller, error: sellerError } = await supabase
+        .from("sellers")
+        .select("status")
+        .eq("user_id", user.id)
+        .maybeSingle();
+
+      if (sellerError) throw sellerError;
+
+      if (!vendor || vendor.status !== "active" ||
+          !seller || seller.status !== "approved") {
+        return NextResponse.json(
+          { error: "Approved seller account required." },
+          { status: 403 }
+        );
+      }
+
+      sellerVendorId = vendor.id;
+    }
+
     let conversationsQuery = supabase
       .from("chat_conversations")
       .select("*");
@@ -21,7 +51,9 @@ export async function GET(request: NextRequest) {
     if (role === "buyer") {
       conversationsQuery = conversationsQuery.eq("buyer_id", user.id);
     } else if (role === "seller") {
-      conversationsQuery = conversationsQuery.eq("seller_user_id", user.id);
+      conversationsQuery = conversationsQuery
+        .eq("seller_user_id", user.id)
+        .eq("vendor_id", sellerVendorId);
     } else {
       conversationsQuery = conversationsQuery.or(
         `buyer_id.eq.${user.id},seller_user_id.eq.${user.id}`
@@ -38,7 +70,7 @@ export async function GET(request: NextRequest) {
     const { data: products, error: productError } = productIds.length
       ? await supabase
           .from("products")
-          .select("id,name,image,price")
+          .select("id,name,image,price,vendor_id")
           .in("id", productIds)
       : { data: [], error: null };
 
@@ -48,7 +80,15 @@ export async function GET(request: NextRequest) {
       (products || []).map((p) => [p.id, p])
     );
 
-    const conversationIds = (data || []).map((c) => c.id);
+    // Enforce ownership against both conversation and product records.
+    const visibleConversations = role === "seller"
+      ? (data || []).filter((c) =>
+          c.vendor_id === sellerVendorId &&
+          productMap.get(c.product_id)?.vendor_id === sellerVendorId
+        )
+      : (data || []);
+
+    const conversationIds = visibleConversations.map((c) => c.id);
     const unreadCounts = new Map<string, number>();
 
     if (conversationIds.length) {
@@ -86,7 +126,7 @@ export async function GET(request: NextRequest) {
           auth: { autoRefreshToken: false, persistSession: false },
         });
 
-        const buyerIds = [...new Set((data || []).map((c) => c.buyer_id))];
+        const buyerIds = [...new Set(visibleConversations.map((c) => c.buyer_id))];
 
         await Promise.all(buyerIds.map(async (buyerId) => {
           const { data: result } = await admin.auth.admin.getUserById(buyerId);
@@ -112,7 +152,7 @@ export async function GET(request: NextRequest) {
     }
 
     return NextResponse.json({
-      conversations: (data || []).map((c) => ({
+      conversations: visibleConversations.map((c) => ({
         ...c,
         product: productMap.get(c.product_id) || null,
         buyer: buyerProfiles.get(c.buyer_id) || null,

@@ -25,7 +25,7 @@ const SalesChart = dynamic(() => import("@/components/admin-new/dashboard/SalesC
 const TopProducts = dynamic(() => import("@/components/admin-new/dashboard/TopProducts"));
 const BusinessCharts = dynamic(() => import("@/components/admin-new/dashboard/BusinessCharts"));
 const NotificationBell = dynamic(() => import("@/components/admin-new/dashboard/NotificationBell"));
-const MessagesModule = dynamic(() => import("@/components/admin-new/MessagesModule"));
+const MessagesModule = dynamic(() => import("@/components/chat/ChatWorkspace"));
 
 type DashboardData = {
   orders?: any[];
@@ -532,7 +532,7 @@ return (
             ) : active === "Customers" ? (
               <CustomersModule />
             ) : active === "Messages" ? (
-              <MessagesModule />
+              <MessagesModule mode="admin" />
             ) : active === "Payments" ? (
               <PaymentsModule />
             ) : active === "Tax Management" ? (

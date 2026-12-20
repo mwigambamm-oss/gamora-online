@@ -4,6 +4,8 @@ import { getVerifiedAdmin } from "@/lib/server/admin-auth";
 
 export const dynamic = "force-dynamic";
 
+const OFFICIAL_GAMORA_USER_ID = "9479aabc-9283-4397-a70b-8cfe1595faee";
+
 function getDatabase() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -17,23 +19,42 @@ function getDatabase() {
 
 type Context = { params: Promise<{ id: string }> };
 
+async function getOfficialConversation(db: ReturnType<typeof getDatabase>, id: string) {
+  const { data: conversation, error } = await db
+    .from("chat_conversations")
+    .select("*")
+    .eq("id", id)
+    .eq("seller_user_id", OFFICIAL_GAMORA_USER_ID)
+    .is("vendor_id", null)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!conversation) return null;
+
+  const { data: product, error: productError } = await db
+    .from("products")
+    .select("id,vendor_id")
+    .eq("id", conversation.product_id)
+    .maybeSingle();
+
+  if (productError) throw productError;
+  if (!product || product.vendor_id !== null) return null;
+
+  return conversation;
+}
+
 export async function GET(_request: NextRequest, context: Context) {
   try {
     const admin = await getVerifiedAdmin();
-    if (!admin) {
+
+    if (!admin || admin.id !== OFFICIAL_GAMORA_USER_ID) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const { id } = await context.params;
     const db = getDatabase();
+    const conversation = await getOfficialConversation(db, id);
 
-    const { data: conversation, error: conversationError } = await db
-      .from("chat_conversations")
-      .select("*")
-      .eq("id", id)
-      .maybeSingle();
-
-    if (conversationError) throw conversationError;
     if (!conversation) {
       return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
     }
@@ -57,7 +78,6 @@ export async function GET(_request: NextRequest, context: Context) {
       return { ...message, attachment_url: data?.signedUrl || null };
     }));
 
-    // Do not update read_at here: it is a shared buyer/seller read flag.
     return NextResponse.json({ conversation, messages: signedMessages });
   } catch (error) {
     console.error("Admin conversation GET:", error);
@@ -71,30 +91,35 @@ export async function GET(_request: NextRequest, context: Context) {
 export async function POST(request: NextRequest, context: Context) {
   try {
     const admin = await getVerifiedAdmin();
-    if (!admin) {
+
+    if (!admin || admin.id !== OFFICIAL_GAMORA_USER_ID) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     const { id } = await context.params;
     const payload = await request.json();
     const body = typeof payload.body === "string" ? payload.body.trim() : "";
+    const attachmentPath =
+      typeof payload.attachmentPath === "string" ? payload.attachmentPath : "";
 
-    if (!body || body.length > 5000) {
+    if ((!body && !attachmentPath) || body.length > 5000) {
       return NextResponse.json(
-        { error: "Message must contain 1–5000 characters." },
+        { error: "Enter a message or attach a file. Message limit is 5000 characters." },
         { status: 400 }
       );
     }
 
+    if (attachmentPath && (
+      !attachmentPath.startsWith(`${id}/${admin.id}/`) ||
+      attachmentPath.includes("..") ||
+      attachmentPath.startsWith("/")
+    )) {
+      return NextResponse.json({ error: "Invalid attachment path." }, { status: 400 });
+    }
+
     const db = getDatabase();
+    const conversation = await getOfficialConversation(db, id);
 
-    const { data: conversation, error: conversationError } = await db
-      .from("chat_conversations")
-      .select("id")
-      .eq("id", id)
-      .maybeSingle();
-
-    if (conversationError) throw conversationError;
     if (!conversation) {
       return NextResponse.json({ error: "Conversation not found." }, { status: 404 });
     }
@@ -104,7 +129,8 @@ export async function POST(request: NextRequest, context: Context) {
       .insert({
         conversation_id: id,
         sender_id: admin.id,
-        body,
+        body: body || null,
+        attachment_url: attachmentPath || null,
       })
       .select("*")
       .single();

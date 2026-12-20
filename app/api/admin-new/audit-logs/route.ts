@@ -1,48 +1,13 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { createServerClient } from "@supabase/ssr";
-import { cookies, headers } from "next/headers";
+import { headers } from "next/headers";
+import { getVerifiedAdmin } from "@/lib/server/admin-auth";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const ADMIN_EMAIL = "officialgamoraonline@gmail.com";
-
 async function getAuthorizedAdmin() {
-  const cookieStore = await cookies();
-
-  const authClient = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return cookieStore.getAll();
-        },
-        setAll(values) {
-          try {
-            values.forEach(({ name, value, options }) => {
-              cookieStore.set(name, value, options);
-            });
-          } catch {
-            // Cookies may be managed by the proxy.
-          }
-        },
-      },
-    }
-  );
-
-  const { data, error } = await authClient.auth.getUser();
-
-  if (
-    error ||
-    !data.user ||
-    data.user.email?.toLowerCase() !== ADMIN_EMAIL
-  ) {
-    return null;
-  }
-
-  return data.user;
+  return getVerifiedAdmin();
 }
 
 function databaseClient() {

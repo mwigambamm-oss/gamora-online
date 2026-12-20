@@ -277,20 +277,44 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
     event.preventDefault();
 
     const body = draft.trim();
-    if ((!body && !selectedFile) || !selectedId || sending) return;
+    const file = selectedFile;
+    const activeId = selectedId;
+
+    if ((!body && !file) || !activeId || sending) return;
+
+    const optimisticId = -Date.now();
+    let optimisticAdded = false;
 
     setSending(true);
     setError("");
 
     try {
       let attachmentPath = "";
-      if (selectedFile) {
-        attachmentPath = await uploadAttachment(selectedFile, selectedId);
+
+      if (file) {
+        attachmentPath = await uploadAttachment(file, activeId);
       }
 
+      const optimisticMessage: Message = {
+        id: optimisticId,
+        conversation_id: activeId,
+        sender_id: userId,
+        body: body || null,
+        attachment_url: null,
+        read_at: null,
+        created_at: new Date().toISOString(),
+      };
+
+      setMessages((current) => [...current, optimisticMessage]);
+      optimisticAdded = true;
+
+      setDraft("");
+      setSelectedFile(null);
+      setUploadProgress(0);
+
       const sendUrl = mode === "admin"
-        ? `/api/admin-new/messages/${selectedId}`
-        : `/api/chat/conversations/${selectedId}/messages`;
+        ? `/api/admin-new/messages/${activeId}`
+        : `/api/chat/conversations/${activeId}/messages`;
 
       const response = await fetch(sendUrl, {
         method: "POST",
@@ -298,16 +322,33 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
         body: JSON.stringify({ body, attachmentPath }),
       });
 
-      const result = await response.json();
+      const result = await response.json().catch(() => ({}));
 
-      if (!response.ok) throw new Error(result.error || "Message failed.");
+      if (!response.ok || !result.message) {
+        throw new Error(result.error || "Message failed.");
+      }
 
-      setDraft("");
-      setSelectedFile(null);
-      setUploadProgress(0);
-      await loadMessages(selectedId);
-      await loadConversations();
+      setMessages((current) =>
+        current.map((message) =>
+          message.id === optimisticId ? result.message : message
+        )
+      );
+
+      if (file) {
+        void loadMessages(activeId).catch(() => {});
+      }
+
+      void loadConversations().catch(() => {});
     } catch (err) {
+      if (optimisticAdded) {
+        setMessages((current) =>
+          current.filter((message) => message.id !== optimisticId)
+        );
+      }
+
+      setDraft(body);
+      if (file) setSelectedFile(file);
+
       setError(err instanceof Error ? err.message : "Unable to send message.");
     } finally {
       setSending(false);

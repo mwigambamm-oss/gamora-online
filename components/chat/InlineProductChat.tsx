@@ -219,34 +219,76 @@ export default function InlineProductChat({
 
   async function sendMessage(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     const body = draft.trim();
-    if ((!body && !selectedFile) || !conversationId || sending) return;
+    const file = selectedFile;
+    const activeConversationId = conversationId;
+
+    if ((!body && !file) || !activeConversationId || sending) return;
+
+    const optimisticId = -Date.now();
+    let optimisticAdded = false;
 
     setSending(true);
     setError("");
 
     try {
       let attachmentPath = "";
-      if (selectedFile) {
-        attachmentPath = await uploadAttachment(selectedFile, conversationId);
+
+      if (file) {
+        attachmentPath = await uploadAttachment(file, activeConversationId);
       }
 
+      const optimisticMessage: ChatMessage = {
+        id: optimisticId,
+        sender_id: userId,
+        body: body || null,
+        attachment_url: null,
+        created_at: new Date().toISOString(),
+        read_at: null,
+      };
+
+      setMessages((previous) => [...previous, optimisticMessage]);
+      optimisticAdded = true;
+
+      setDraft("");
+      setSelectedFile(null);
+      setUploadProgress(0);
+
       const response = await fetch(
-        `/api/chat/conversations/${conversationId}/messages`,
+        `/api/chat/conversations/${activeConversationId}/messages`,
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ body, attachmentPath }),
         }
       );
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(result.error || "Message was not sent.");
 
-      setDraft("");
-      setSelectedFile(null);
-      setUploadProgress(0);
-      await loadMessages(conversationId);
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || !result.message) {
+        throw new Error(result.error || "Message was not sent.");
+      }
+
+      setMessages((previous) =>
+        previous.map((message) =>
+          message.id === optimisticId ? result.message : message
+        )
+      );
+
+      if (file) {
+        await loadMessages(activeConversationId);
+      }
     } catch (err) {
+      if (optimisticAdded) {
+        setMessages((previous) =>
+          previous.filter((message) => message.id !== optimisticId)
+        );
+      }
+
+      if (!draft.trim()) setDraft(body);
+      if (file) setSelectedFile(file);
+
       setError(err instanceof Error ? err.message : "Message was not sent.");
     } finally {
       setSending(false);

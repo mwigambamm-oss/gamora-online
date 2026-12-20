@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import { createClient } from "@supabase/supabase-js";
 
 export const dynamic = "force-dynamic";
 
@@ -58,7 +59,63 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       })
     );
 
-    return NextResponse.json({ messages: signedMessages });
+    // Load profile details for both participants.
+    const senderProfiles: Record<string, { name: string; avatar: string | null }> = {};
+    const profileUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    if (profileUrl && serviceKey) {
+      const admin = createClient(profileUrl, serviceKey, {
+        auth: { autoRefreshToken: false, persistSession: false },
+      });
+
+      const participantIds = [...new Set([
+        conversation.buyer_id,
+        conversation.seller_user_id,
+      ])];
+
+      const { data: sellerRecord } = await admin
+        .from("sellers")
+        .select("user_id,shop_name")
+        .eq("user_id", conversation.seller_user_id)
+        .maybeSingle();
+
+      await Promise.all(participantIds.map(async (participantId) => {
+        const { data: result } = await admin.auth.admin.getUserById(participantId);
+        const profileUser = result?.user;
+        const meta = profileUser?.user_metadata || {};
+
+        const first = typeof meta.first_name === "string" ? meta.first_name.trim() : "";
+        const last = typeof meta.last_name === "string" ? meta.last_name.trim() : "";
+        const full = typeof meta.full_name === "string" ? meta.full_name.trim() : "";
+
+        const isSeller = participantId === conversation.seller_user_id;
+        const isGamora = participantId === "9479aabc-9283-4397-a70b-8cfe1595faee";
+        const fallbackName = profileUser?.email
+          ? profileUser.email.split("@")[0]
+          : isSeller ? "Seller" : "Customer";
+
+        const name = isGamora
+          ? "Gamora"
+          : isSeller
+            ? sellerRecord?.shop_name || full || fallbackName
+            : [first, last].filter(Boolean).join(" ") || full || fallbackName;
+
+        const avatar =
+          typeof meta.avatar_url === "string" && meta.avatar_url.trim()
+            ? meta.avatar_url.trim()
+            : typeof meta.picture === "string" && meta.picture.trim()
+              ? meta.picture.trim()
+              : isGamora ? "/admin-picture.jpeg" : null;
+
+        senderProfiles[participantId] = { name, avatar };
+      }));
+    }
+
+    return NextResponse.json({
+      messages: signedMessages,
+      senderProfiles,
+    });
   } catch (error) {
     console.error("Chat messages GET:", error);
     return NextResponse.json(

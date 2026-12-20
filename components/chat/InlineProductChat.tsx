@@ -13,6 +13,32 @@ type ChatMessage = {
   read_at: string | null;
 };
 
+type SenderProfile = {
+  name: string;
+  avatar: string | null;
+};
+
+function getChatDateLabel(value: string): string {
+  const date = new Date(value);
+  const today = new Date();
+  const yesterday = new Date();
+  yesterday.setDate(today.getDate() - 1);
+
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+
+  if (sameDay(date, today)) return "Today";
+  if (sameDay(date, yesterday)) return "Yesterday";
+
+  return date.toLocaleDateString("en-GB", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
 export default function InlineProductChat({
   productId,
   sellerName,
@@ -26,6 +52,7 @@ export default function InlineProductChat({
   const [conversationId, setConversationId] = useState("");
   const [userId, setUserId] = useState("");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [senderProfiles, setSenderProfiles] = useState<Record<string, SenderProfile>>({});
   const [draft, setDraft] = useState("");
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
@@ -56,6 +83,7 @@ export default function InlineProductChat({
     const result = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(result.error || "Unable to load messages.");
     setMessages(result.messages || []);
+    setSenderProfiles(result.senderProfiles || {});
 
     // Opening the conversation marks incoming messages as read.
     await fetch(`/api/chat/conversations/${id}/read`, {
@@ -93,10 +121,17 @@ export default function InlineProductChat({
           throw new Error(result.error || "Unable to open this chat.");
         }
 
-        const id = result.conversation.id;
+        const id = result?.conversation?.id;
+        if (typeof id !== "string" || !id.trim()) {
+          throw new Error(
+            result?.error || "Chat could not obtain a conversation ID. Please refresh and try again."
+          );
+        }
+
         if (!active) return;
         setConversationId(id);
         await loadMessages(id);
+        if (!active) return;
 
         channel = supabase
           .channel(`gamora-chat-${id}`)
@@ -273,15 +308,42 @@ export default function InlineProductChat({
             </div>
           )}
 
-          {messages.map((message) => {
+          {messages.map((message, index) => {
             const mine = message.sender_id === userId;
+            const profile = senderProfiles[message.sender_id];
+            const displayName = profile?.name || (mine ? "You" : sellerName);
+            const initial = displayName.trim().charAt(0).toUpperCase() || "?";
+            const currentDate = new Date(message.created_at).toDateString();
+            const previousDate = index > 0
+              ? new Date(messages[index - 1].created_at).toDateString()
+              : null;
+            const showDate = index === 0 || currentDate !== previousDate;
             return (
-              <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[88%] rounded-[20px] px-4 py-3.5 shadow-[0_4px_15px_rgba(20,50,30,0.07)] sm:max-w-[78%] ${
-                  mine
-                    ? "rounded-br-md bg-gradient-to-br from-[#168052] to-[#0E5B3B] text-white shadow-[0_6px_18px_rgba(17,99,68,0.17)]"
-                    : "rounded-bl-md border border-[#E3ECE6] bg-white text-[#263B30]"
-                }`}>
+              <div key={message.id}>
+                {showDate && (
+                  <div className="flex justify-center py-3">
+                    <span className="rounded-full border border-[#E3ECE6] bg-white px-3 py-1 text-[10px] font-semibold text-slate-500">
+                      {getChatDateLabel(message.created_at)}
+                    </span>
+                  </div>
+                )}
+                <div className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
+                {!mine && (
+                  <div
+                    className="mb-5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E5F1E9] text-xs font-bold text-[#17613F]"
+                    title={displayName}
+                  >
+                    {profile?.avatar ? (
+                      <img src={profile.avatar} alt={displayName} className="h-full w-full object-cover" />
+                    ) : initial}
+                  </div>
+                )}
+                <div className="flex w-fit max-w-[88%] flex-col sm:max-w-[78%]">
+                  <div className={`w-full rounded-[18px] px-3 py-2.5 shadow-[0_3px_12px_rgba(20,50,30,0.06)] ${
+                    mine
+                      ? "rounded-br-md bg-gradient-to-br from-[#168052] to-[#0E5B3B] text-white shadow-[0_6px_18px_rgba(17,99,68,0.17)]"
+                      : "rounded-bl-md border border-[#E3ECE6] bg-white text-[#263B30]"
+                  }`}>
                   {message.attachment_url && (
                             <div className="mb-2">
                               {message.attachment_url.toLowerCase().includes(".pdf") ? (
@@ -305,23 +367,39 @@ export default function InlineProductChat({
                             </div>
                           )}
                           <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p>
-                  <p className={`mt-1 text-right text-[10px] ${mine ? "text-emerald-100/70" : "text-slate-400"}`}>
+                </div>
+                <div className={`mt-1 flex items-center gap-1 px-1 text-[10px] text-slate-400 ${
+                  mine ? "justify-end" : "justify-start"
+                }`}>
+                  <span>
                     {new Date(message.created_at).toLocaleTimeString([], {
                       hour: "2-digit",
                       minute: "2-digit",
                     })}
-                    {mine && (
-                      <span
-                        className={`ml-1 font-extrabold ${
-                          message.read_at ? "text-sky-300" : "opacity-80"
-                        }`}
-                        title={message.read_at ? "Read" : "Sent"}
-                        aria-label={message.read_at ? "Read" : "Sent"}
-                      >
-                        {message.read_at ? "✓✓" : "✓"}
-                      </span>
-                    )}
-                  </p>
+                  </span>
+                  {mine && (
+                    <span
+                      className={`font-extrabold ${
+                        message.read_at ? "text-sky-500" : "text-slate-400"
+                      }`}
+                      title={message.read_at ? "Read" : "Sent"}
+                      aria-label={message.read_at ? "Read" : "Sent"}
+                    >
+                      {message.read_at ? "✓✓" : "✓"}
+                    </span>
+                  )}
+                </div>
+                </div>
+                {mine && (
+                  <div
+                    className="mb-5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#DDF0E4] text-xs font-bold text-[#17613F]"
+                    title={displayName}
+                  >
+                    {profile?.avatar ? (
+                      <img src={profile.avatar} alt={displayName} className="h-full w-full object-cover" />
+                    ) : initial}
+                  </div>
+                )}
                 </div>
               </div>
             );
@@ -334,50 +412,52 @@ export default function InlineProductChat({
           </p>
         )}
 
-        <div className="border-t border-[#E2ECE5] bg-white p-3 shadow-[0_-5px_20px_rgba(20,50,30,0.035)]">
+        <div className="shrink-0 border-t border-[#E2ECE5] bg-white p-3 shadow-[0_-5px_20px_rgba(20,50,30,0.035)]">
           {!buyerHasSentMessage && (
-          <>
-          <p className="mb-2 text-[10px] font-extrabold tracking-[0.14em] text-[#789082]">
-            QUICK MESSAGES
-          </p>
-          <div className="mb-3 flex flex-wrap gap-2">
-            {quickReplies.map((reply) => (
-              <button
-                key={reply}
-                type="button"
-                onClick={() => setDraft(reply)}
-                className="rounded-full border border-[#D6E8DB] bg-[#F3F9F5] px-3.5 py-2 text-[10px] font-bold text-[#176344] shadow-sm transition hover:-translate-y-0.5 hover:border-[#15945D] hover:bg-[#E8F4EC]"
-              >
-                {reply}
-              </button>
-            ))}
-          </div>
-          </>
+            <div className="mb-3">
+              <p className="mb-2 text-[10px] font-extrabold tracking-[0.14em] text-[#789082]">
+                QUICK MESSAGES
+              </p>
+              <div className="flex flex-wrap gap-2">
+                {quickReplies.map((reply) => (
+                  <button
+                    key={reply}
+                    type="button"
+                    onClick={() => setDraft(reply)}
+                    className="rounded-full border border-[#D6E8DB] bg-[#F3F9F5] px-3 py-2 text-[10px] font-bold text-[#176344] hover:bg-[#E8F4EC]"
+                  >
+                    {reply}
+                  </button>
+                ))}
+              </div>
+            </div>
           )}
 
-          <form onSubmit={sendMessage} className="flex items-end gap-2 rounded-[20px] border border-[#DCE9DF] bg-[#F7FAF8] p-2 shadow-inner focus-within:border-[#15945D] focus-within:bg-white focus-within:ring-4 focus-within:ring-emerald-50">
-                  {selectedFile && (
-                    <div className="mb-2 flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
-                      <span className="truncate">{selectedFile.name}</span>
-                      <button type="button" onClick={() => setSelectedFile(null)}>Remove</button>
-                    </div>
-                  )}
-                  {uploading && (
-                    <p className="mb-2 text-xs text-emerald-700">
-                      Uploading attachment... {uploadProgress}%
-                    </p>
-                  )}
+          {selectedFile && (
+            <div className="mb-2 flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+              <span className="truncate">{selectedFile.name}</span>
+              <button type="button" onClick={() => setSelectedFile(null)}>Remove</button>
+            </div>
+          )}
 
-<label className="flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-2xl border border-[#DCE8E0] bg-white px-3 text-xs font-extrabold text-[#176344] shadow-sm transition hover:border-[#15945D] hover:bg-[#E8F4EC]">
-                      Attach
-                      <input
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp,application/pdf"
-                        className="hidden"
-                        onChange={(event) => setSelectedFile(event.target.files?.[0] || null)}
-                      />
-                    </label>
-                                <textarea
+          {uploading && (
+            <p className="mb-2 text-xs text-emerald-700">
+              Uploading attachment... {uploadProgress}%
+            </p>
+          )}
+
+          <form onSubmit={sendMessage} className="flex items-end gap-2 rounded-[20px] border border-[#DCE9DF] bg-[#F7FAF8] p-2 focus-within:border-[#15945D] focus-within:bg-white">
+            <label className="flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#DCE8E0] bg-white px-3 text-xs font-bold text-[#176344]">
+              Attach
+              <input
+                type="file"
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                className="hidden"
+                onChange={(event) => setSelectedFile(event.target.files?.[0] || null)}
+              />
+            </label>
+
+            <textarea
               value={draft}
               onChange={(event) => {
                 const value = event.target.value;
@@ -402,12 +482,13 @@ export default function InlineProductChat({
               rows={2}
               maxLength={5000}
               placeholder="Write your message..."
-              className="min-h-11 min-w-0 flex-1 resize-y border-0 bg-transparent p-3 text-sm text-[#24372D] outline-none placeholder:text-[#91A499] focus:ring-0"
+              className="block min-h-11 min-w-0 flex-1 resize-y border-0 bg-transparent p-3 text-sm text-[#24372D] outline-none placeholder:text-[#91A499] focus:ring-0"
             />
+
             <button
               type="submit"
               disabled={(!draft.trim() && !selectedFile) || sending || uploading || !conversationId}
-              className="h-11 shrink-0 rounded-2xl bg-gradient-to-r from-[#168052] to-[#0E5B3B] px-5 text-xs font-extrabold text-white shadow-md shadow-emerald-900/15 transition hover:-translate-y-0.5 hover:shadow-lg disabled:cursor-not-allowed disabled:opacity-40"
+              className="h-11 shrink-0 rounded-xl bg-[#168052] px-5 text-xs font-extrabold text-white transition hover:bg-[#0E5B3B] disabled:cursor-not-allowed disabled:opacity-40"
             >
               {sending ? "Sending..." : "Send"}
             </button>

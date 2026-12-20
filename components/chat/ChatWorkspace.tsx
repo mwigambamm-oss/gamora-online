@@ -60,6 +60,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
 
   const [error, setError] = useState("");
   const [otherTyping, setOtherTyping] = useState(false);
+  const [typingDisplayName, setTypingDisplayName] = useState("Customer");
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -72,6 +73,40 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
     });
     return () => window.cancelAnimationFrame(frame);
   }, [messages, otherTyping, selectedId]);
+
+
+  useEffect(() => {
+    if (mode === "admin") {
+      setTypingDisplayName("Gamora");
+      return;
+    }
+
+    if (mode === "buyer") {
+      setTypingDisplayName("Customer");
+      return;
+    }
+
+    let active = true;
+
+    fetch("/api/seller/profile", { cache: "no-store" })
+      .then((response) => response.json())
+      .then((result) => {
+        if (!active) return;
+        const shopName = result?.seller?.shop_name;
+        setTypingDisplayName(
+          typeof shopName === "string" && shopName.trim()
+            ? shopName.trim()
+            : "Seller"
+        );
+      })
+      .catch(() => {
+        if (active) setTypingDisplayName("Seller");
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [mode]);
 
   const selected = conversations.find((item) => item.id === selectedId);
 
@@ -597,7 +632,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
                           void channelRef.current.send({
                             type: "broadcast",
                             event: "typing",
-                            payload: { sender_id: userId, typing: Boolean(value.trim()) },
+                            payload: { sender_id: userId, typing: Boolean(value.trim()), display_name: typingDisplayName },
                           });
                         }
                       }}

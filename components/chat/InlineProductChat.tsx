@@ -35,6 +35,7 @@ export default function InlineProductChat({
 
   const [error, setError] = useState("");
   const [otherTyping, setOtherTyping] = useState(false);
+  const [otherTypingName, setOtherTypingName] = useState("Seller");
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
@@ -102,6 +103,13 @@ export default function InlineProductChat({
           .on("broadcast", { event: "typing" }, ({ payload }) => {
             if (payload?.sender_id === user.id) return;
             setOtherTyping(Boolean(payload?.typing));
+            if (payload?.typing) {
+              setOtherTypingName(
+                typeof payload?.display_name === "string" && payload.display_name.trim()
+                  ? payload.display_name.trim()
+                  : sellerName || "Seller"
+              );
+            }
 
             if (typingTimer.current) clearTimeout(typingTimer.current);
             if (payload?.typing) {
@@ -244,11 +252,11 @@ export default function InlineProductChat({
         <div ref={messagesContainerRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#EDF7F0] via-[#F8FBF9] to-[#F3F8F4] px-3 py-3">
           {otherTyping && (
             <div className="flex w-fit items-center gap-2 rounded-2xl rounded-bl-md border border-emerald-100 bg-white px-4 py-3 text-xs font-medium text-emerald-800 shadow-sm">
-              <span>Seller is typing</span>
+              <span>{otherTypingName} is typing</span>
               <span className="flex items-center gap-1">
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-600" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-600 [animation-delay:150ms]" />
-                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-emerald-600 [animation-delay:300ms]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#1686D9]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#1686D9] [animation-delay:150ms]" />
+                <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#1686D9] [animation-delay:300ms]" />
               </span>
             </div>
           )}

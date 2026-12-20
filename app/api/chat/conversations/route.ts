@@ -48,11 +48,76 @@ export async function GET(request: NextRequest) {
       (products || []).map((p) => [p.id, p])
     );
 
+    const conversationIds = (data || []).map((c) => c.id);
+    const unreadCounts = new Map<string, number>();
+
+    if (conversationIds.length) {
+      const { data: unreadMessages, error: unreadError } = await supabase
+        .from("chat_messages")
+        .select("conversation_id")
+        .in("conversation_id", conversationIds)
+        .neq("sender_id", user.id)
+        .is("read_at", null);
+
+      if (unreadError) throw unreadError;
+
+      for (const message of unreadMessages || []) {
+        unreadCounts.set(
+          message.conversation_id,
+          (unreadCounts.get(message.conversation_id) || 0) + 1
+        );
+      }
+    }
+
+    // Load minimal buyer profile details for the seller's customer panel.
+    const buyerProfiles = new Map<string, {
+      name: string;
+      email: string | null;
+      phone: string | null;
+      avatar: string | null;
+    }>();
+
+    if (role === "seller" && conversationIds.length) {
+      const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+      if (url && serviceKey) {
+        const admin = createClient(url, serviceKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        });
+
+        const buyerIds = [...new Set((data || []).map((c) => c.buyer_id))];
+
+        await Promise.all(buyerIds.map(async (buyerId) => {
+          const { data: result } = await admin.auth.admin.getUserById(buyerId);
+          const buyer = result?.user;
+          if (!buyer) return;
+
+          const meta = buyer.user_metadata || {};
+          const first = typeof meta.first_name === "string" ? meta.first_name.trim() : "";
+          const last = typeof meta.last_name === "string" ? meta.last_name.trim() : "";
+          const full = typeof meta.full_name === "string" ? meta.full_name.trim() : "";
+          const name = [first, last].filter(Boolean).join(" ") || full ||
+            (buyer.email ? buyer.email.split("@")[0] : "Customer");
+
+          buyerProfiles.set(buyerId, {
+            name,
+            email: buyer.email || null,
+            phone: typeof meta.phone === "string" ? meta.phone : null,
+            avatar: typeof meta.avatar_url === "string" ? meta.avatar_url :
+              typeof meta.picture === "string" ? meta.picture : null,
+          });
+        }));
+      }
+    }
+
     return NextResponse.json({
       conversations: (data || []).map((c) => ({
         ...c,
         product: productMap.get(c.product_id) || null,
+        buyer: buyerProfiles.get(c.buyer_id) || null,
         role: c.buyer_id === user.id ? "buyer" : "seller",
+        unread_count: unreadCounts.get(c.id) || 0,
       })),
     });
   } catch (error) {
@@ -108,34 +173,19 @@ export async function POST(request: NextRequest) {
         auth: { autoRefreshToken: false, persistSession: false },
       });
 
-      let officialUserId: string | null = null;
+      const officialUserId = "9479aabc-9283-4397-a70b-8cfe1595faee";
 
-      for (let page = 1; page <= 20; page++) {
-        const { data, error } = await admin.auth.admin.listUsers({
-          page,
-          perPage: 1000,
-        });
+      const { data: officialAccount, error: officialAccountError } =
+        await admin.auth.admin.getUserById(officialUserId);
 
-        if (error) throw error;
+      if (officialAccountError) throw officialAccountError;
 
-        const account = data.users.find(
-          (item) =>
-            item.email?.toLowerCase() === "officialgamoraonline@gmail.com"
-        );
-
-        if (account) {
-          officialUserId = account.id;
-          break;
-        }
-
-        if (data.users.length < 1000) break;
-      }
-
-      if (!officialUserId) {
-        return NextResponse.json(
-          { error: "Gamora Official Store account was not found." },
-          { status: 503 }
-        );
+      if (
+        !officialAccount.user ||
+        officialAccount.user.email?.toLowerCase() !==
+          "officialgamoraonline@gmail.com"
+      ) {
+        throw new Error("Official Gamora account verification failed.");
       }
 
       if (officialUserId === user.id) {
@@ -169,6 +219,22 @@ export async function POST(request: NextRequest) {
         })
         .select("*")
         .single();
+
+      if (insertError?.code === "23505") {
+        const { data: racedConversation, error: raceError } = await admin
+          .from("chat_conversations")
+          .select("*")
+          .eq("buyer_id", user.id)
+          .eq("seller_user_id", officialUserId)
+          .eq("product_id", product.id)
+          .is("vendor_id", null)
+          .maybeSingle();
+
+        if (raceError) throw raceError;
+        if (racedConversation) {
+          return NextResponse.json({ conversation: racedConversation });
+        }
+      }
 
       if (insertError) throw insertError;
       return NextResponse.json({ conversation }, { status: 201 });
@@ -229,12 +295,42 @@ export async function POST(request: NextRequest) {
       .select("*")
       .single();
 
+    if (insertError?.code === "23505") {
+      const { data: racedConversation, error: raceError } = await supabase
+        .from("chat_conversations")
+        .select("*")
+        .eq("buyer_id", user.id)
+        .eq("vendor_id", vendor.id)
+        .eq("product_id", product.id)
+        .maybeSingle();
+
+      if (raceError) throw raceError;
+      if (racedConversation) {
+        return NextResponse.json({ conversation: racedConversation });
+      }
+    }
+
     if (insertError) throw insertError;
     return NextResponse.json({ conversation }, { status: 201 });
   } catch (error) {
-    console.error("Chat conversations POST:", error);
+    const requestId = crypto.randomUUID();
+
+    console.error("Chat conversations POST:", {
+      requestId,
+      message: error instanceof Error ? error.message : String(error),
+      code: typeof error === "object" && error !== null && "code" in error
+        ? error.code
+        : null,
+      details: typeof error === "object" && error !== null && "details" in error
+        ? error.details
+        : null,
+      hint: typeof error === "object" && error !== null && "hint" in error
+        ? error.hint
+        : null,
+    });
+
     return NextResponse.json(
-      { error: "Unable to start conversation." },
+      { error: "Unable to start conversation.", requestId },
       { status: 500 }
     );
   }

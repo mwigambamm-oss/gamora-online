@@ -122,6 +122,8 @@ export default function SellerDashboardClient() {
     location: "",
   });
 
+  const [unreadMessageCount, setUnreadMessageCount] = useState(0);
+
   const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -191,6 +193,47 @@ export default function SellerDashboardClient() {
 
     setLoading(false);
   }, [router]);
+
+  useEffect(() => {
+    if (!seller || seller.status?.toLowerCase() !== "approved") {
+      setUnreadMessageCount(0);
+      return;
+    }
+
+    let cancelled = false;
+
+    const refreshUnreadMessages = async () => {
+      try {
+        const response = await fetch("/api/chat/conversations?role=seller", {
+          cache: "no-store",
+        });
+        if (!response.ok) return;
+
+        const result = await response.json();
+        const total = (result.conversations || []).reduce(
+          (sum: number, conversation: { unread_count?: number }) =>
+            sum + (Number(conversation.unread_count) || 0),
+          0
+        );
+
+        if (!cancelled) setUnreadMessageCount(total);
+      } catch {
+        // Keep the last known unread count if the network is unavailable.
+      }
+    };
+
+    refreshUnreadMessages();
+    const interval = window.setInterval(refreshUnreadMessages, 3000);
+
+    const handleFocus = () => refreshUnreadMessages();
+    window.addEventListener("focus", handleFocus);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [seller]);
 
   useEffect(() => {
     loadDashboard();
@@ -395,6 +438,14 @@ export default function SellerDashboardClient() {
                             active ? "bg-white/40" : "bg-white/[0.06] group-hover:bg-white/10"
                           }`}>{item.icon}</span>
                           <span className="flex-1">{item.label}</span>
+                          {item.href === "#messages" && unreadMessageCount > 0 && (
+                            <span
+                              className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-500 px-1.5 text-[10px] font-black text-white shadow-sm"
+                              aria-label={`${unreadMessageCount} unread messages`}
+                            >
+                              {unreadMessageCount > 99 ? "99+" : unreadMessageCount}
+                            </span>
+                          )}
                           {active && <span className="text-xs">●</span>}
                         </a>
                       );
@@ -817,22 +868,6 @@ export default function SellerDashboardClient() {
               )}
             </section>
               </>
-            )}
-
-            {approved && activeSection === "messages" && (
-              <section id="messages" className="mb-6 overflow-hidden rounded-[1.6rem] border border-[#DFEAE3] bg-white shadow-[0_16px_45px_rgba(17,54,39,0.07)]">
-                <div className="border-b border-[#E7EEE9] px-5 py-5 sm:px-7">
-                  <h2 className="text-xl font-black text-[#123D2E]">
-                    {sw ? "Ujumbe wa Wateja" : "Customer Messages"}
-                  </h2>
-                  <p className="mt-1 text-sm text-gray-500">
-                    {sw ? "Wasiliana moja kwa moja na wateja wako." : "Chat directly with customers interested in your products."}
-                  </p>
-                </div>
-                <div className="p-2 sm:p-4">
-                  <ChatWorkspace mode="seller" />
-                </div>
-              </section>
             )}
 
             {approved && activeSection === "messages" && (

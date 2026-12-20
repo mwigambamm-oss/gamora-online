@@ -54,6 +54,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [searchTerm, setSearchTerm] = useState("");
+  const [inboxFilter, setInboxFilter] = useState<"all" | "unread">("all");
   const [detailsTab, setDetailsTab] = useState<"profile" | "order">("profile");
   const [moreOpen, setMoreOpen] = useState(false);
 
@@ -285,12 +286,16 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
 
   const visibleConversations = conversations.filter((conversation) => {
     const query = searchTerm.trim().toLowerCase();
-    if (!query) return true;
-    return [
+    const matchesSearch = !query || [
       conversation.buyer?.name,
       conversation.buyer?.email,
       conversation.product?.name,
     ].some((value) => value?.toLowerCase().includes(query));
+
+    const matchesFilter =
+      inboxFilter === "all" || (conversation.unread_count || 0) > 0;
+
+    return matchesSearch && matchesFilter;
   });
 
   return (
@@ -302,12 +307,13 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
           </div>
         )}
 
-        <div className="grid min-h-[760px] overflow-hidden rounded-xl border border-[#DCE3EC] bg-white shadow-sm
-          grid-cols-1 md:grid-cols-[54px_270px_minmax(0,1fr)]
-          xl:grid-cols-[54px_300px_minmax(0,1fr)_300px]">
+        <div className={`grid h-[calc(100dvh-32px)] min-h-[560px] overflow-hidden rounded-2xl border border-[#E5E7EB] bg-white shadow-sm
+          ${mode === "admin"
+            ? "grid-cols-1 md:grid-cols-[320px_minmax(0,1fr)] xl:grid-cols-[350px_minmax(0,1fr)]"
+            : "grid-cols-1 md:grid-cols-[54px_270px_minmax(0,1fr)] xl:grid-cols-[54px_300px_minmax(0,1fr)_300px]"}`}>
 
           {/* LEFT NAVIGATION RAIL */}
-          <nav className="hidden flex-col items-center gap-3 border-r border-[#E6EAF0] bg-white py-5 md:flex">
+          <nav className={`${mode === "admin" ? "hidden" : "hidden md:flex"} flex-col items-center gap-3 border-r border-[#E6EAF0] bg-white py-5`}>
             <div className="mb-5 flex h-10 w-10 items-center justify-center rounded-xl bg-[#176B52] text-lg font-black text-white">
               G
             </div>
@@ -369,28 +375,53 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
           </nav>
 
           {/* INBOX */}
-          <aside className="flex min-h-[300px] min-w-0 flex-col border-b border-[#E6EAF0] bg-white md:border-b-0 md:border-r">
-            <div className="border-b border-[#E9EDF2] px-4 py-4">
+          <aside className={`flex min-h-0 min-w-0 flex-col border-b border-[#E6EAF0] bg-white md:border-b-0 md:border-r ${mode === "admin" ? "h-full" : "min-h-[300px]"}`}>
+            <div className="border-b border-[#E9EDF2] px-5 py-5">
               <div className="flex items-center justify-between">
-                <h2 className="text-base font-bold text-[#263548]">Messenger</h2>
+                <h2 className="text-xl font-bold tracking-tight text-[#17212B]">Chats</h2>
                 <span className="rounded-full bg-[#F0F3F8] px-2 py-1 text-[10px] font-semibold text-slate-500">
                   {conversations.length} chats
                 </span>
               </div>
 
-              <div className="mt-4 flex items-center gap-2 rounded-md border border-[#E1E6ED] bg-[#FAFBFD] px-3 py-2">
+              <div className="mt-4 flex items-center gap-2 rounded-full border border-transparent bg-[#F0F2F5] px-4 py-3 focus-within:border-[#B8D8F5]">
                 <Search size={19} strokeWidth={2} className="shrink-0 text-slate-400" aria-hidden="true" />
                 <input
                   value={searchTerm}
                   onChange={(event) => setSearchTerm(event.target.value)}
-                  placeholder="Search customers..."
+                  placeholder="Search Messenger"
                   className="w-full min-w-0 bg-transparent text-xs text-slate-700 outline-none placeholder:text-slate-400"
                 />
               </div>
 
-              <div className="mt-4 flex items-center justify-between text-[11px] text-slate-500">
-                <span className="font-semibold text-[#52647A]">Marketplace inbox</span>
-                <span className="rounded bg-[#EEF3F8] px-2 py-1">All conversations</span>
+              <div className="mt-4 flex items-center gap-5 border-b border-[#EEF0F2] text-xs font-semibold">
+                <button
+                  type="button"
+                  onClick={() => setInboxFilter("all")}
+                  aria-pressed={inboxFilter === "all"}
+                  className={`border-b-2 pb-3 transition ${
+                    inboxFilter === "all"
+                      ? "border-[#1686D9] text-[#1686D9]"
+                      : "border-transparent text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  All
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInboxFilter("unread")}
+                  aria-pressed={inboxFilter === "unread"}
+                  className={`flex items-center gap-1.5 border-b-2 pb-3 transition ${
+                    inboxFilter === "unread"
+                      ? "border-[#1686D9] text-[#1686D9]"
+                      : "border-transparent text-slate-500 hover:text-slate-800"
+                  }`}
+                >
+                  Unread
+                  <span className="rounded-full bg-[#EEF2F6] px-1.5 py-0.5 text-[9px]">
+                    {conversations.filter((item) => (item.unread_count || 0) > 0).length}
+                  </span>
+                </button>
               </div>
             </div>
 
@@ -412,28 +443,28 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
                     key={conversation.id}
                     type="button"
                     onClick={() => setSelectedId(conversation.id)}
-                    className={`flex w-full items-center gap-3 border-b border-[#EDF0F4] px-3 py-3 text-left transition ${
-                      active ? "border-l-[3px] border-l-[#3979D8] bg-[#EFF4FA] pl-[9px]" : "hover:bg-[#F8FAFC]"
+                    className={`flex w-full items-center gap-3 px-4 py-3 text-left transition ${
+                      active ? "bg-[#EAF3FF]" : "hover:bg-[#F5F6F7]"
                     }`}
                   >
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E7EDF5] text-sm font-bold text-[#53677F]">
-                      {conversation.product?.image
-                        ? <img src={conversation.product.image} alt="" className="h-full w-full object-cover" />
+                    <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E7EDF5] text-base font-bold text-[#53677F]">
+                      {conversation.buyer?.avatar
+                        ? <img src={conversation.buyer.avatar} alt="" className="h-full w-full object-cover" />
                         : personName.charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="truncate text-xs font-bold text-[#263548]">{personName}</span>
+                        <span className={`truncate text-[13px] ${unreadCount(conversation) > 0 ? "font-extrabold text-[#17212B]" : "font-semibold text-[#263548]"}`}>{personName}</span>
                         <span className="shrink-0 text-[9px] text-slate-400">
                           {new Date(conversation.last_message_at).toLocaleDateString()}
                         </span>
                       </div>
-                      <p className="mt-1 truncate text-[11px] text-slate-500">
+                      <p className={`mt-1 truncate text-xs ${unreadCount(conversation) > 0 ? "font-semibold text-[#263548]" : "text-slate-500"}`}>
                         {conversation.product?.name || `Product #${conversation.product_id}`}
                       </p>
                     </div>
                     {unreadCount(conversation) > 0 && (
-                      <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#E65353] px-1 text-[10px] font-bold text-white">
+                      <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#1686D9] px-1 text-[10px] font-bold text-white">
                         {unreadCount(conversation) > 99 ? "99+" : unreadCount(conversation)}
                       </span>
                     )}
@@ -442,15 +473,17 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
               })}
             </div>
 
-            <div className="border-t border-[#E8EDF2] bg-[#F8FAFC] p-3">
-              <p className="text-xs font-semibold text-[#34465C]">Need help?</p>
-              <p className="mt-1 text-[10px] text-slate-500">Gamora Online customer support</p>
-            </div>
+            {mode !== "admin" && (
+              <div className="border-t border-[#E8EDF2] bg-[#F8FAFC] p-3">
+                <p className="text-xs font-semibold text-[#34465C]">Need help?</p>
+                <p className="mt-1 text-[10px] text-slate-500">Gamora Online customer support</p>
+              </div>
+            )}
           </aside>
 
           {/* CHAT PANEL */}
-          <section className="flex min-h-[620px] min-w-0 flex-col bg-[#F0F3FA]">
-            <div className="flex flex-wrap items-center gap-2 border-b border-[#E2E7EF] bg-white px-4 py-3">
+          <section className="flex min-h-0 min-w-0 flex-col overflow-hidden bg-white">
+            <div className={`${mode === "admin" ? "hidden" : "flex"} flex-wrap items-center gap-2 border-b border-[#E2E7EF] bg-white px-4 py-3`}>
               <button type="button" onClick={() => setSearchTerm("")} aria-current="page" className="mr-2 rounded-md px-2 py-2 text-xs font-bold text-[#326FAF] hover:bg-[#F1F6FC]">Inbox</button>
               <a href="/all-products" className="rounded-md border border-[#DCE6F2] bg-[#F1F6FC] px-3 py-2 text-[11px] font-semibold text-[#326FAF] hover:bg-[#E7F0FA]">Marketplace</a>
               <span className="ml-auto text-[10px] text-slate-400">
@@ -460,8 +493,8 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
 
             {selected ? (
               <>
-                <header className="flex items-center gap-3 border-b border-[#E0E6EF] bg-white px-4 py-3 sm:px-5">
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#DFE8F2] text-sm font-bold text-[#49617B]">
+                <header className="flex items-center gap-3 border-b border-[#E8EAED] bg-white px-5 py-4 sm:px-6">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#DFE8F2] text-base font-bold text-[#49617B]">
                     {selected.buyer?.avatar
                       ? <img src={selected.buyer.avatar} alt="" className="h-full w-full object-cover" />
                       : (selected.buyer?.name || "C").charAt(0).toUpperCase()}
@@ -474,8 +507,8 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
                       {selected.product?.name || `Product #${selected.product_id}`}
                     </p>
                   </div>
-                  <span className="hidden rounded-full bg-[#EAF4EE] px-3 py-1.5 text-[10px] font-semibold text-[#28724F] sm:inline-block">
-                    PRIVATE CHAT
+                  <span className="hidden text-[11px] font-medium text-slate-400 sm:inline-block">
+                    {selected.buyer?.email || "Gamora marketplace conversation"}
                   </span>
                   <div className="relative">
                     <button type="button" title="More options" aria-label="More conversation options" aria-expanded={moreOpen} onClick={() => setMoreOpen((open) => !open)} className="rounded-md px-2 py-1 text-xl text-slate-500 hover:bg-[#F1F4F8]">⋯</button>
@@ -491,7 +524,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
                   </div>
                 </header>
 
-                <div ref={messagesContainerRef} className="flex-1 space-y-5 overflow-y-auto px-4 py-6 sm:px-7">
+                <div ref={messagesContainerRef} className={`min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-5 sm:px-8 sm:py-6 ${mode === "admin" ? "bg-white" : "bg-[#F0F3FA]"}`}>
                   <div className="mx-auto w-fit rounded-full bg-white/80 px-3 py-1 text-[10px] text-slate-400">
                     {new Date(selected.last_message_at).toLocaleDateString()}
                   </div>
@@ -506,10 +539,10 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
                     const mine = message.sender_id === userId;
                     return (
                       <div key={message.id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                        <div className={`max-w-[88%] rounded-xl px-4 py-3 shadow-[0_1px_2px_rgba(20,40,70,0.04)] sm:max-w-[75%] ${
+                        <div className={`w-fit max-w-[min(78%,560px)] rounded-[20px] px-4 py-2.5 shadow-none sm:max-w-[min(65%,560px)] ${
                           mine
-                            ? "rounded-br-sm bg-[#1686D9] text-white"
-                            : "rounded-bl-sm border border-[#E4E8EF] bg-white text-[#354256]"
+                            ? "rounded-br-[5px] bg-[#1686D9] text-white"
+                            : "rounded-bl-[5px] bg-[#F0F2F5] text-[#202124]"
                         }`}>
                           {message.attachment_url && (
                             <div className="mb-2">
@@ -524,8 +557,8 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
                               )}
                             </div>
                           )}
-                          {message.body && <p className="whitespace-pre-wrap break-words text-sm leading-6">{message.body}</p>}
-                          <div className={`mt-2 text-right text-[9px] ${mine ? "text-blue-100" : "text-slate-400"}`}>
+                          {message.body && <p className="whitespace-pre-wrap break-words text-[13px] leading-5">{message.body}</p>}
+                          <div className={`mt-1 text-right text-[9px] ${mine ? "text-blue-100" : "text-slate-400"}`}>
                             {new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
                             {mine && <span className={`ml-1 font-bold ${message.read_at ? "text-white" : "opacity-70"}`}>{message.read_at ? "✓✓" : "✓"}</span>}
                           </div>
@@ -542,7 +575,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
                   )}
                 </div>
 
-                <form onSubmit={sendMessage} className="border-t border-[#E0E6EF] bg-white p-3 sm:p-4">
+                <form onSubmit={sendMessage} className="border-t border-[#E8EAED] bg-white px-4 py-4 sm:px-6">
                   {selectedFile && (
                     <div className="mb-2 flex items-center justify-between rounded-md bg-[#F0F4F9] px-3 py-2 text-xs text-slate-600">
                       <span className="truncate">{selectedFile.name}</span>
@@ -550,7 +583,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
                     </div>
                   )}
                   {uploading && <p className="mb-2 text-xs text-blue-600">Uploading attachment... {uploadProgress}%</p>}
-                  <div className="flex items-end gap-2 rounded-lg border border-[#DDE3EC] bg-white p-2 focus-within:border-[#80A9D6]">
+                  <div className="flex items-end gap-2 rounded-full border border-[#E4E6EB] bg-[#F0F2F5] px-2 py-1.5 focus-within:border-[#B8D8F5]">
                     <label className="flex cursor-pointer items-center justify-center rounded-md px-3 py-2 text-lg text-slate-500 hover:bg-slate-50" title="Attach file">
                       +
                       <input type="file" accept="image/jpeg,image/png,image/webp,application/pdf" className="hidden" onChange={(event) => setSelectedFile(event.target.files?.[0] || null)} />
@@ -586,10 +619,10 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
                       rows={1}
                       maxLength={5000}
                       placeholder="Write a reply..."
-                      className="max-h-28 min-h-11 min-w-0 flex-1 resize-y bg-transparent px-2 py-3 text-sm text-slate-700 outline-none placeholder:text-slate-400"
+                      className="max-h-28 min-h-10 min-w-0 flex-1 resize-y bg-transparent px-2 py-2.5 text-sm text-slate-700 outline-none placeholder:text-slate-500"
                     />
                     <button type="submit" disabled={(!draft.trim() && !selectedFile) || sending || uploading}
-                      className="rounded-md bg-[#1686D9] px-4 py-3 text-xs font-bold text-white hover:bg-[#116FB7] disabled:cursor-not-allowed disabled:opacity-40">
+                      className="rounded-full bg-[#1686D9] px-5 py-3 text-xs font-bold text-white hover:bg-[#0866C2] disabled:cursor-not-allowed disabled:opacity-40">
                       {sending ? "Sending..." : "Send"}
                     </button>
                   </div>
@@ -606,7 +639,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
           </section>
 
           {/* PROFILE / ORDER DETAILS */}
-          <aside className="hidden min-w-0 border-l border-[#E3E8EF] bg-white xl:flex xl:flex-col">
+          <aside className={`${mode === "admin" ? "hidden" : "hidden xl:flex"} min-w-0 border-l border-[#E3E8EF] bg-white xl:flex-col`}>
             <div className="grid grid-cols-2 border-b border-[#E6EAF0] text-center text-xs font-semibold">
               <button type="button" onClick={() => setDetailsTab("profile")} aria-pressed={detailsTab === "profile"} className={`border-b-2 py-4 transition ${detailsTab === "profile" ? "border-[#4384D5] text-[#326FAF]" : "border-transparent text-slate-400 hover:text-slate-600"}`}>Profile</button>
               <button type="button" onClick={() => setDetailsTab("order")} aria-pressed={detailsTab === "order"} className={`border-b-2 py-4 transition ${detailsTab === "order" ? "border-[#4384D5] text-[#326FAF]" : "border-transparent text-slate-400 hover:text-slate-600"}`}>Order</button>

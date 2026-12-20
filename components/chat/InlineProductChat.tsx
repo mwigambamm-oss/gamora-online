@@ -200,6 +200,8 @@ export default function InlineProductChat({
     }
   }
 
+  const buyerHasSentMessage = messages.some((message) => message.sender_id === userId);
+
   const quickReplies = [
     "Is this product available?",
     "What is the delivery cost?",
@@ -207,14 +209,14 @@ export default function InlineProductChat({
   ];
 
   return (
-    <div className="fixed bottom-16 right-2 z-[100] flex w-[min(360px,calc(100vw-16px))] sm:bottom-6 sm:right-6">
-      <section className="flex h-[min(520px,calc(100dvh-100px))] max-h-[calc(100dvh-100px)] w-full flex-col overflow-hidden rounded-[22px] border border-[#DCE9DF] bg-white shadow-[0_18px_55px_rgba(0,0,0,0.22)]">
-        <header className="relative flex items-center justify-between border-b border-[#E0ECE3] bg-gradient-to-r from-[#EAF6EE] via-white to-[#F2F9F4] px-5 py-5">
+    <div className="fixed bottom-16 right-2 z-[100] flex w-[min(320px,calc(100vw-16px))] sm:bottom-6 sm:right-6">
+      <section className="flex h-[min(440px,calc(100dvh-100px))] max-h-[calc(100dvh-100px)] w-full flex-col overflow-hidden rounded-[18px] border border-[#DCE9DF] bg-white shadow-[0_18px_55px_rgba(0,0,0,0.22)]">
+        <header className="relative flex items-center justify-between border-b border-[#E0ECE3] bg-gradient-to-r from-[#EAF6EE] via-white to-[#F2F9F4] px-4 py-3">
           <div className="min-w-0">
             <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#15945D]">
               Gamora Online Marketplace
             </p>
-            <h2 className="mt-1 truncate text-lg font-black tracking-tight text-[#123D29]">
+            <h2 className="mt-1 truncate text-base font-black tracking-tight text-[#123D29]">
               Chat with {sellerName}
             </h2>
             <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-500"><span className="h-2 w-2 rounded-full bg-[#15945D]" /> Private buyer and seller chat</p>
@@ -229,7 +231,7 @@ export default function InlineProductChat({
           </button>
         </header>
 
-        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#EDF7F0] via-[#F8FBF9] to-[#F3F8F4] px-3 py-4">
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#EDF7F0] via-[#F8FBF9] to-[#F3F8F4] px-3 py-3">
           {otherTyping && (
             <div className="flex w-fit items-center gap-2 rounded-2xl rounded-bl-md border border-emerald-100 bg-white px-4 py-3 text-xs font-medium text-emerald-800 shadow-sm">
               <span>Seller is typing</span>
@@ -314,8 +316,10 @@ export default function InlineProductChat({
           </p>
         )}
 
-        <div className="border-t border-[#E2ECE5] bg-white p-4 shadow-[0_-5px_20px_rgba(20,50,30,0.035)] sm:p-5">
-          <p className="mb-2.5 text-[10px] font-extrabold tracking-[0.14em] text-[#789082]">
+        <div className="border-t border-[#E2ECE5] bg-white p-3 shadow-[0_-5px_20px_rgba(20,50,30,0.035)]">
+          {!buyerHasSentMessage && (
+          <>
+          <p className="mb-2 text-[10px] font-extrabold tracking-[0.14em] text-[#789082]">
             QUICK MESSAGES
           </p>
           <div className="mb-3 flex flex-wrap gap-2">
@@ -330,6 +334,8 @@ export default function InlineProductChat({
               </button>
             ))}
           </div>
+          </>
+          )}
 
           <form onSubmit={sendMessage} className="flex items-end gap-2 rounded-[20px] border border-[#DCE9DF] bg-[#F7FAF8] p-2 shadow-inner focus-within:border-[#15945D] focus-within:bg-white focus-within:ring-4 focus-within:ring-emerald-50">
                   {selectedFile && (

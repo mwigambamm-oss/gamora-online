@@ -127,6 +127,17 @@ export default function ProductPage({
   const [sellerInfoOpen, setSellerInfoOpen] = useState(false);
   const [sellerChatOpen, setSellerChatOpen] = useState(false);
 
+  useEffect(() => {
+    if (!product?.id) return;
+    const saved = localStorage.getItem(`gamora-chat-open-${product.id}`);
+    setSellerChatOpen(saved === "true");
+  }, [product?.id]);
+
+  useEffect(() => {
+    if (!product?.id) return;
+    localStorage.setItem(`gamora-chat-open-${product.id}`, String(sellerChatOpen));
+  }, [sellerChatOpen, product?.id]);
+
   const [activeImage, setActiveImage] = useState(0);
   const [quantity, setQuantity] = useState(1);
 const [cartCount, setCartCount] = useState(0);
@@ -1868,7 +1879,10 @@ const selectedColorSizeLines = selectedColor.flatMap((color) =>
               <InlineProductChat
                 productId={product.id}
                 sellerName={sellerStore.storeName}
-                onClose={() => setSellerChatOpen(false)}
+                onClose={() => {
+                  setSellerChatOpen(false);
+                  localStorage.setItem(`gamora-chat-open-${product.id}`, "false");
+                }}
               />
             )}
 

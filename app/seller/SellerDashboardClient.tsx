@@ -102,6 +102,15 @@ export default function SellerDashboardClient() {
   const [loading, setLoading] = useState(true);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeSection, setActiveSection] = useState("overview");
+  useEffect(() => {
+    const section = new URLSearchParams(window.location.search).get("section");
+    const allowedSections = [
+      "overview", "analytics", "orders", "messages", "products", "store-settings",
+    ];
+    if (section && allowedSections.includes(section)) {
+      setActiveSection(section);
+    }
+  }, []);
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [seller, setSeller] = useState<Seller | null>(null);
   const [subscription, setSubscription] = useState<SellerSubscription | null>(null);

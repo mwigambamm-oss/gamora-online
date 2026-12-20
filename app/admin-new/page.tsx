@@ -91,6 +91,8 @@ export default function NewAdminPage() {
     if (requestedSection === "Products" && requestedProductId) {
       setActive("Products");
       setFocusProductId(requestedProductId);
+    } else if (requestedSection && menu.includes(requestedSection)) {
+      setActive(requestedSection);
     } else if (savedTab) {
       setActive(savedTab);
     }

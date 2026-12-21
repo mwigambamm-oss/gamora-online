@@ -192,13 +192,14 @@ export default function BuyerInboxWidget() {
     const channel = supabase
       .channel(`gamora-chat-${selectedId}`)
       .on("broadcast", { event: "typing" }, ({ payload }) => {
-        if (payload?.userId === userId) return;
+        if (payload?.sender_id === userId || payload?.userId === userId) return;
 
-        setOtherTyping(Boolean(payload?.isTyping));
+        const isTyping = Boolean(payload?.typing ?? payload?.isTyping);
+        setOtherTyping(isTyping);
 
         if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
 
-        if (payload?.isTyping) {
+        if (isTyping) {
           typingTimerRef.current = setTimeout(() => {
             setOtherTyping(false);
           }, 2500);
@@ -276,7 +277,13 @@ export default function BuyerInboxWidget() {
     void typingChannelRef.current.send({
       type: "broadcast",
       event: "typing",
-      payload: { userId, isTyping },
+      payload: {
+        sender_id: userId,
+        typing: isTyping,
+        userId,
+        isTyping,
+        display_name: "Customer",
+      },
     });
   }
 

@@ -297,14 +297,6 @@ export default function InlineProductChat({
     }
   }
 
-  const buyerHasSentMessage = messages.some((message) => message.sender_id === userId);
-
-  const quickReplies = [
-    "Is this product available?",
-    "What is the delivery cost?",
-    "Can I get more product details?",
-  ];
-
   return (
     <div className="fixed bottom-16 right-2 z-[100] flex w-[min(320px,calc(100vw-16px))] sm:bottom-6 sm:right-6">
       <section className="flex h-[min(380px,calc(100dvh-100px))] max-h-[calc(100dvh-100px)] w-full flex-col overflow-hidden rounded-[18px] border border-[#DCE9DF] bg-white shadow-[0_18px_55px_rgba(0,0,0,0.22)]">
@@ -457,26 +449,6 @@ export default function InlineProductChat({
         )}
 
         <div className="shrink-0 border-t border-[#E2ECE5] bg-white p-3 shadow-[0_-5px_20px_rgba(20,50,30,0.035)]">
-          {!buyerHasSentMessage && (
-            <div className="mb-3">
-              <p className="mb-2 text-[10px] font-extrabold tracking-[0.14em] text-[#789082]">
-                QUICK MESSAGES
-              </p>
-              <div className="flex flex-wrap gap-2">
-                {quickReplies.map((reply) => (
-                  <button
-                    key={reply}
-                    type="button"
-                    onClick={() => setDraft(reply)}
-                    className="rounded-full border border-[#D6E8DB] bg-[#F3F9F5] px-3 py-2 text-[10px] font-bold text-[#176344] hover:bg-[#E8F4EC]"
-                  >
-                    {reply}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {selectedFile && (
             <div className="mb-2 flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
               <span className="truncate">{selectedFile.name}</span>

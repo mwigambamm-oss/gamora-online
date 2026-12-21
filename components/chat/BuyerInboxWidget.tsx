@@ -701,7 +701,7 @@ export default function BuyerInboxWidget() {
           }
         }}
         aria-label="Open inbox"
-        className="ml-auto flex h-12 items-center gap-2 rounded-full bg-[#17633F] px-4 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/20 transition hover:bg-[#104D30]"
+        className="relative ml-auto flex h-12 items-center gap-2 rounded-full bg-[#17633F] px-4 text-sm font-extrabold text-white shadow-lg shadow-emerald-950/20 transition hover:bg-[#104D30]"
       >
         <svg
           viewBox="0 0 24 24"
@@ -717,7 +717,10 @@ export default function BuyerInboxWidget() {
         </svg>
         <span>Inbox</span>
         {unreadTotal > 0 && (
-          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-white px-1.5 text-[10px] font-black text-[#17633F]">
+          <span
+            aria-label={`${unreadTotal} unread messages`}
+            className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full border-2 border-white bg-red-600 px-1 text-[10px] font-black text-white shadow-md"
+          >
             {unreadTotal > 99 ? "99+" : unreadTotal}
           </span>
         )}

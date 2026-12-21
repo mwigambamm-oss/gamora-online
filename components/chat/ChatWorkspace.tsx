@@ -15,6 +15,7 @@ type Conversation = {
   role: "buyer" | "seller" | "admin";
   last_message_at: string;
   unread_count?: number;
+  latest_message?: Message | null;
   product: {
     id: number;
     name: string;
@@ -64,6 +65,13 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const messagesContainerRef = useRef<HTMLDivElement>(null);
+  const inboxListRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const list = inboxListRef.current;
+    if (!list) return;
+    list.scrollTo({ top: 0, behavior: "smooth" });
+  }, [conversations[0]?.id, conversations[0]?.last_message_at]);
 
   useEffect(() => {
     const container = messagesContainerRef.current;
@@ -222,10 +230,14 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
           event: "*",
           schema: "public",
           table: "chat_messages",
-          filter: `conversation_id=eq.${selectedId}`,
         },
-        () => {
-          loadMessages(selectedId).catch(console.error);
+        (payload) => {
+          const changedConversationId =
+            (payload.new as { conversation_id?: string } | null)?.conversation_id;
+
+          if (changedConversationId === selectedId) {
+            loadMessages(selectedId).catch(console.error);
+          }
           loadConversations().catch(console.error);
         }
       )
@@ -501,7 +513,7 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
               </div>
             </div>
 
-            <div className="flex-1 overflow-y-auto">
+            <div ref={inboxListRef} className="flex-1 overflow-y-auto">
               {loading ? (
                 <p className="p-5 text-sm text-slate-400">Loading conversations...</p>
               ) : visibleConversations.length === 0 ? (
@@ -523,21 +535,43 @@ function ChatWorkspaceInner({ mode }: { mode: "buyer" | "seller" | "admin" }) {
                       active ? "bg-[#EAF3FF]" : "hover:bg-[#F5F6F7]"
                     }`}
                   >
-                    <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E7EDF5] text-base font-bold text-[#53677F]">
-                      {conversation.buyer?.avatar
-                        ? <img src={conversation.buyer.avatar} alt="" className="h-full w-full object-cover" />
+                    <div className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#E7EDF5] text-base font-bold text-[#53677F]">
+                      {conversation.product?.image
+                        ? <img
+                            src={conversation.product.image}
+                            alt={conversation.product.name || "Product"}
+                            className="h-full w-full object-cover"
+                          />
                         : personName.charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className={`truncate text-[13px] ${unreadCount(conversation) > 0 ? "font-extrabold text-[#17212B]" : "font-semibold text-[#263548]"}`}>{personName}</span>
+                        <span className={`truncate text-[13px] ${unreadCount(conversation) > 0 ? "font-extrabold text-[#17212B]" : "font-semibold text-[#263548]"}`}>
+                          {personName}
+                        </span>
                         <span className="shrink-0 text-[9px] text-slate-400">
                           {new Date(conversation.last_message_at).toLocaleDateString()}
                         </span>
                       </div>
-                      <p className={`mt-1 truncate text-xs ${unreadCount(conversation) > 0 ? "font-semibold text-[#263548]" : "text-slate-500"}`}>
-                        {conversation.product?.name || `Product #${conversation.product_id}`}
-                      </p>
+                      <div className="mt-1 flex min-w-0 items-center gap-1.5">
+                        <p className={`min-w-0 flex-1 truncate text-xs ${unreadCount(conversation) > 0 ? "font-semibold text-[#263548]" : "text-slate-500"}`}>
+                          {conversation.latest_message?.body?.trim()
+                            || (conversation.latest_message?.attachment_url ? "Attachment" : "No messages yet")}
+                        </p>
+                        {conversation.latest_message?.sender_id === userId &&
+                          unreadCount(conversation) === 0 && (
+                            <span
+                              title={conversation.latest_message.read_at ? "Read" : "Sent"}
+                              className={`shrink-0 text-[12px] font-bold ${
+                                conversation.latest_message.read_at
+                                  ? "text-[#1686D9]"
+                                  : "text-slate-400"
+                              }`}
+                            >
+                              {conversation.latest_message.read_at ? "✓✓" : "✓"}
+                            </span>
+                          )}
+                      </div>
                     </div>
                     {unreadCount(conversation) > 0 && (
                       <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-[#1686D9] px-1 text-[10px] font-bold text-white">

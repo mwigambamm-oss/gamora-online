@@ -109,6 +109,33 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Load the latest message for every visible conversation.
+    const latestMessages = new Map<string, {
+      id: number;
+      conversation_id: string;
+      sender_id: string;
+      body: string | null;
+      attachment_url: string | null;
+      created_at: string;
+      read_at: string | null;
+    }>();
+
+    if (conversationIds.length) {
+      const { data: recentMessages, error: recentError } = await supabase
+        .from("chat_messages")
+        .select("id,conversation_id,sender_id,body,attachment_url,created_at,read_at")
+        .in("conversation_id", conversationIds)
+        .order("created_at", { ascending: false });
+
+      if (recentError) throw recentError;
+
+      for (const message of recentMessages || []) {
+        if (!latestMessages.has(message.conversation_id)) {
+          latestMessages.set(message.conversation_id, message);
+        }
+      }
+    }
+
     // Load minimal buyer profile details for the seller's customer panel.
     const buyerProfiles = new Map<string, {
       name: string;
@@ -158,6 +185,7 @@ export async function GET(request: NextRequest) {
         buyer: buyerProfiles.get(c.buyer_id) || null,
         role: c.buyer_id === user.id ? "buyer" : "seller",
         unread_count: unreadCounts.get(c.id) || 0,
+        latest_message: latestMessages.get(c.id) || null,
       })),
     });
   } catch (error) {

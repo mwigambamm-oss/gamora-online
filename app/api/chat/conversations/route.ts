@@ -178,10 +178,92 @@ export async function GET(request: NextRequest) {
       }
     }
 
+    // Enrich buyer conversations with the corresponding seller storefront.
+    const sellerProfiles = new Map<string, {
+      name: string;
+      verified: boolean;
+      official: boolean;
+    }>();
+
+    if (role === "buyer" && visibleConversations.length) {
+      const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+      if (url && serviceKey) {
+        const admin = createClient(url, serviceKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        });
+
+        const vendorIds = [...new Set(
+          visibleConversations
+            .map((c) => c.vendor_id)
+            .filter((id): id is string => Boolean(id))
+        )];
+
+        const sellerUserIds = [...new Set(
+          visibleConversations.map((c) => c.seller_user_id)
+        )];
+
+        const [{ data: vendors, error: vendorsError },
+          { data: sellers, error: sellersError }] = await Promise.all([
+          vendorIds.length
+            ? admin.from("vendors")
+                .select("id,user_id,business_name,status")
+                .in("id", vendorIds)
+            : Promise.resolve({ data: [], error: null }),
+          sellerUserIds.length
+            ? admin.from("sellers")
+                .select("user_id,shop_name,status")
+                .in("user_id", sellerUserIds)
+            : Promise.resolve({ data: [], error: null }),
+        ]);
+
+        if (vendorsError) throw vendorsError;
+        if (sellersError) throw sellersError;
+
+        const vendorMap = new Map(
+          (vendors || []).map((vendor) => [vendor.id, vendor])
+        );
+        const sellerMap = new Map(
+          (sellers || []).map((seller) => [seller.user_id, seller])
+        );
+
+        for (const conversation of visibleConversations) {
+          if (!conversation.vendor_id) {
+            sellerProfiles.set(conversation.seller_user_id, {
+              name: "Gamora Online",
+              verified: true,
+              official: true,
+            });
+            continue;
+          }
+
+          const vendor = vendorMap.get(conversation.vendor_id);
+          const seller = sellerMap.get(conversation.seller_user_id);
+
+          sellerProfiles.set(conversation.seller_user_id, {
+            name: seller?.shop_name || vendor?.business_name || "Marketplace Seller",
+            verified: Boolean(
+              vendor &&
+              vendor.status === "active" &&
+              seller &&
+              seller.status === "approved"
+            ),
+            official: false,
+          });
+        }
+      }
+    }
+
     return NextResponse.json({
       conversations: visibleConversations.map((c) => ({
         ...c,
         product: productMap.get(c.product_id) || null,
+        seller: sellerProfiles.get(c.seller_user_id) || {
+          name: c.vendor_id ? "Marketplace Seller" : "Gamora Online",
+          verified: !c.vendor_id,
+          official: !c.vendor_id,
+        },
         buyer: buyerProfiles.get(c.buyer_id) || null,
         role: c.buyer_id === user.id ? "buyer" : "seller",
         unread_count: unreadCounts.get(c.id) || 0,

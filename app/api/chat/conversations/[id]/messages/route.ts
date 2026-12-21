@@ -42,11 +42,19 @@ export async function GET(_request: NextRequest, context: RouteContext) {
 
     if (error) throw error;
 
+    const storageUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const attachmentStorage = storageUrl && serviceKey
+      ? createClient(storageUrl, serviceKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        }).storage
+      : supabase.storage;
+
     const signedMessages = await Promise.all(
       (messages || []).map(async (message) => {
         if (!message.attachment_url) return message;
 
-        const { data: signed, error: signError } = await supabase.storage
+        const { data: signed, error: signError } = await attachmentStorage
           .from("chat-attachments")
           .createSignedUrl(message.attachment_url, 3600);
 
@@ -62,7 +70,6 @@ export async function GET(_request: NextRequest, context: RouteContext) {
     // Load profile details for both participants.
     const senderProfiles: Record<string, { name: string; avatar: string | null }> = {};
     const profileUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
     if (profileUrl && serviceKey) {
       const admin = createClient(profileUrl, serviceKey, {
@@ -183,7 +190,29 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     if (error) throw error;
 
-    return NextResponse.json({ message }, { status: 201 });
+    let responseMessage = message;
+    if (attachmentPath) {
+      const storageUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+      const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+      if (storageUrl && serviceKey) {
+        const adminStorage = createClient(storageUrl, serviceKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        }).storage;
+
+        const { data: signed, error: signError } = await adminStorage
+          .from("chat-attachments")
+          .createSignedUrl(attachmentPath, 3600);
+
+        if (signError) {
+          console.error("New chat attachment signing failed:", signError.message);
+        } else {
+          responseMessage = { ...message, attachment_url: signed.signedUrl };
+        }
+      }
+    }
+
+    return NextResponse.json({ message: responseMessage }, { status: 201 });
   } catch (error) {
     console.error("Chat messages POST:", error);
     return NextResponse.json(

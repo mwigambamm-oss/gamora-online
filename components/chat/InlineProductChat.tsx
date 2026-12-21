@@ -277,7 +277,9 @@ export default function InlineProductChat({
       );
 
       if (file) {
-        await loadMessages(activeConversationId);
+        void loadMessages(activeConversationId).catch((refreshError) => {
+          console.warn("Chat attachment refresh failed:", refreshError);
+        });
       }
     } catch (err) {
       if (optimisticAdded) {

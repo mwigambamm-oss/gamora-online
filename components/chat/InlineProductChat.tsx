@@ -85,10 +85,6 @@ export default function InlineProductChat({
     setMessages(result.messages || []);
     setSenderProfiles(result.senderProfiles || {});
 
-    // Opening the conversation marks incoming messages as read.
-    await fetch(`/api/chat/conversations/${id}/read`, {
-      method: "PATCH",
-    });
   }, []);
 
   useEffect(() => {
@@ -97,7 +93,8 @@ export default function InlineProductChat({
 
     async function start() {
       try {
-        const { data: { user } } = await supabase.auth.getUser();
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user ?? null;
 
         if (!user) {
           router.push("/account");
@@ -130,8 +127,6 @@ export default function InlineProductChat({
 
         if (!active) return;
         setConversationId(id);
-        await loadMessages(id);
-        if (!active) return;
 
         channel = supabase
           .channel(`gamora-chat-${id}`)
@@ -166,6 +161,20 @@ export default function InlineProductChat({
           .subscribe();
 
         channelRef.current = channel;
+
+        // Open the chat immediately; load messages in the background.
+        if (active) setLoading(false);
+
+        void loadMessages(id).catch((err) => {
+          if (active) {
+            setError(err instanceof Error ? err.message : "Unable to load messages.");
+          }
+        });
+
+        // Mark incoming messages as read without blocking the chat.
+        void fetch(`/api/chat/conversations/${id}/read`, {
+          method: "PATCH",
+        }).catch(() => {});
       } catch (err) {
         if (active) {
           setError(err instanceof Error ? err.message : "Unable to open chat.");

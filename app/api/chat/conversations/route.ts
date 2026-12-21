@@ -243,19 +243,6 @@ export async function POST(request: NextRequest) {
 
       const officialUserId = "9479aabc-9283-4397-a70b-8cfe1595faee";
 
-      const { data: officialAccount, error: officialAccountError } =
-        await admin.auth.admin.getUserById(officialUserId);
-
-      if (officialAccountError) throw officialAccountError;
-
-      if (
-        !officialAccount.user ||
-        officialAccount.user.email?.toLowerCase() !==
-          "officialgamoraonline@gmail.com"
-      ) {
-        throw new Error("Official Gamora account verification failed.");
-      }
-
       if (officialUserId === user.id) {
         return NextResponse.json(
           { error: "You cannot chat with your own store account." },
@@ -263,6 +250,7 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      // Reuse an existing conversation before performing account verification.
       const { data: existing, error: existingError } = await admin
         .from("chat_conversations")
         .select("*")
@@ -274,6 +262,20 @@ export async function POST(request: NextRequest) {
       if (existingError) throw existingError;
       if (existing) {
         return NextResponse.json({ conversation: existing });
+      }
+
+      // Verify the official account before creating a new conversation.
+      const { data: officialAccount, error: officialAccountError } =
+        await admin.auth.admin.getUserById(officialUserId);
+
+      if (officialAccountError) throw officialAccountError;
+
+      if (
+        !officialAccount.user ||
+        officialAccount.user.email?.toLowerCase() !==
+          "officialgamoraonline@gmail.com"
+      ) {
+        throw new Error("Official Gamora account verification failed.");
       }
 
       const { data: conversation, error: insertError } = await admin

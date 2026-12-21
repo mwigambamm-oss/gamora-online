@@ -34,62 +34,52 @@ export async function GET(_request: NextRequest, context: RouteContext) {
       return NextResponse.json({ error: "You cannot access this conversation." }, { status: 403 });
     }
 
-    const { data: messages, error } = await supabase
+    const storageUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+
+    const admin = storageUrl && serviceKey
+      ? createClient(storageUrl, serviceKey, {
+          auth: { autoRefreshToken: false, persistSession: false },
+        })
+      : null;
+
+    const attachmentStorage = admin?.storage ?? supabase.storage;
+
+    // Fetch messages and participant profiles concurrently.
+    const messagesPromise = supabase
       .from("chat_messages")
       .select("*")
       .eq("conversation_id", id)
       .order("created_at", { ascending: true });
 
-    if (error) throw error;
+    const profilesPromise = (async () => {
+      const senderProfiles: Record<string, { name: string; avatar: string | null }> = {};
 
-    const storageUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-    const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const attachmentStorage = storageUrl && serviceKey
-      ? createClient(storageUrl, serviceKey, {
-          auth: { autoRefreshToken: false, persistSession: false },
-        }).storage
-      : supabase.storage;
-
-    const signedMessages = await Promise.all(
-      (messages || []).map(async (message) => {
-        if (!message.attachment_url) return message;
-
-        const { data: signed, error: signError } = await attachmentStorage
-          .from("chat-attachments")
-          .createSignedUrl(message.attachment_url, 3600);
-
-        if (signError) {
-          console.error("Chat attachment signing failed:", signError.message);
-          return { ...message, attachment_url: null };
-        }
-
-        return { ...message, attachment_url: signed.signedUrl };
-      })
-    );
-
-    // Load profile details for both participants.
-    const senderProfiles: Record<string, { name: string; avatar: string | null }> = {};
-    const profileUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-
-    if (profileUrl && serviceKey) {
-      const admin = createClient(profileUrl, serviceKey, {
-        auth: { autoRefreshToken: false, persistSession: false },
-      });
+      if (!admin) return senderProfiles;
 
       const participantIds = [...new Set([
         conversation.buyer_id,
         conversation.seller_user_id,
       ])];
 
-      const { data: sellerRecord } = await admin
-        .from("sellers")
-        .select("user_id,shop_name")
-        .eq("user_id", conversation.seller_user_id)
-        .maybeSingle();
+      const [sellerResult, authResults] = await Promise.all([
+        admin
+          .from("sellers")
+          .select("user_id,shop_name")
+          .eq("user_id", conversation.seller_user_id)
+          .maybeSingle(),
+        Promise.all(
+          participantIds.map((participantId) =>
+            admin.auth.admin.getUserById(participantId)
+          )
+        ),
+      ]);
 
-      await Promise.all(participantIds.map(async (participantId) => {
-        const { data: result } = await admin.auth.admin.getUserById(participantId);
-        const profileUser = result?.user;
+      const sellerRecord = sellerResult.data;
+
+      authResults.forEach((authResult, index) => {
+        const participantId = participantIds[index];
+        const profileUser = authResult.data?.user;
         const meta = profileUser?.user_metadata || {};
 
         const first = typeof meta.first_name === "string" ? meta.first_name.trim() : "";
@@ -116,8 +106,36 @@ export async function GET(_request: NextRequest, context: RouteContext) {
               : isGamora ? "/admin-picture.jpeg" : null;
 
         senderProfiles[participantId] = { name, avatar };
-      }));
-    }
+      });
+
+      return senderProfiles;
+    })();
+
+    const [messagesResult, senderProfiles] = await Promise.all([
+      messagesPromise,
+      profilesPromise,
+    ]);
+
+    const { data: messages, error } = messagesResult;
+    if (error) throw error;
+
+    // Sign attachments concurrently.
+    const signedMessages = await Promise.all(
+      (messages || []).map(async (message) => {
+        if (!message.attachment_url) return message;
+
+        const { data: signed, error: signError } = await attachmentStorage
+          .from("chat-attachments")
+          .createSignedUrl(message.attachment_url, 3600);
+
+        if (signError) {
+          console.error("Chat attachment signing failed:", signError.message);
+          return { ...message, attachment_url: null };
+        }
+
+        return { ...message, attachment_url: signed.signedUrl };
+      })
+    );
 
     return NextResponse.json({
       messages: signedMessages,

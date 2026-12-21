@@ -183,6 +183,7 @@ export async function GET(request: NextRequest) {
       name: string;
       verified: boolean;
       official: boolean;
+      avatar: string | null;
     }>();
 
     if (role === "buyer" && visibleConversations.length) {
@@ -228,30 +229,43 @@ export async function GET(request: NextRequest) {
           (sellers || []).map((seller) => [seller.user_id, seller])
         );
 
-        for (const conversation of visibleConversations) {
-          if (!conversation.vendor_id) {
-            sellerProfiles.set(conversation.seller_user_id, {
-              name: "Gamora Online",
-              verified: true,
-              official: true,
-            });
-            continue;
-          }
+        await Promise.all(visibleConversations.map(async (conversation) => {
+          const sellerId = conversation.seller_user_id;
+          const [{ data: authResult }, vendor, seller] = await Promise.all([
+            admin.auth.admin.getUserById(sellerId),
+            Promise.resolve(
+              conversation.vendor_id
+                ? vendorMap.get(conversation.vendor_id)
+                : null
+            ),
+            Promise.resolve(sellerMap.get(sellerId)),
+          ]);
 
-          const vendor = vendorMap.get(conversation.vendor_id);
-          const seller = sellerMap.get(conversation.seller_user_id);
+          const authUser = authResult?.user;
+          const meta = authUser?.user_metadata || {};
+          const isOfficial = !conversation.vendor_id;
 
-          sellerProfiles.set(conversation.seller_user_id, {
-            name: seller?.shop_name || vendor?.business_name || "Marketplace Seller",
-            verified: Boolean(
+          const avatar =
+            typeof meta.avatar_url === "string" && meta.avatar_url.trim()
+              ? meta.avatar_url.trim()
+              : typeof meta.picture === "string" && meta.picture.trim()
+                ? meta.picture.trim()
+                : isOfficial ? "/admin-picture.jpeg" : null;
+
+          sellerProfiles.set(sellerId, {
+            name: isOfficial
+              ? "Gamora Online"
+              : seller?.shop_name || vendor?.business_name || "Marketplace Seller",
+            verified: isOfficial || Boolean(
               vendor &&
               vendor.status === "active" &&
               seller &&
               seller.status === "approved"
             ),
-            official: false,
+            official: isOfficial,
+            avatar,
           });
-        }
+        }));
       }
     }
 
@@ -263,6 +277,7 @@ export async function GET(request: NextRequest) {
           name: c.vendor_id ? "Marketplace Seller" : "Gamora Online",
           verified: !c.vendor_id,
           official: !c.vendor_id,
+          avatar: !c.vendor_id ? "/admin-picture.jpeg" : null,
         },
         buyer: buyerProfiles.get(c.buyer_id) || null,
         role: c.buyer_id === user.id ? "buyer" : "seller",

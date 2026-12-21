@@ -7,12 +7,14 @@ import { supabase } from "@/lib/supabase";
 
 type Conversation = {
   id: string;
+  seller_user_id: string;
   last_message_at: string;
   unread_count: number;
   seller: {
     name: string;
     verified: boolean;
     official: boolean;
+    avatar: string | null;
   };
   latest_message?: {
     id: number;
@@ -34,6 +36,11 @@ type Message = {
   attachment_url: string | null;
   created_at: string;
   read_at: string | null;
+};
+
+type SenderProfile = {
+  name: string;
+  avatar: string | null;
 };
 
 const formatTime = (value: string) =>
@@ -58,19 +65,23 @@ const formatDate = (value: string) => {
 export default function BuyerInboxWidget() {
   const router = useRouter();
   const [userId, setUserId] = useState("");
+  const [currentUserName, setCurrentUserName] = useState("Customer");
   const [open, setOpen] = useState(false);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [selectedId, setSelectedId] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
+  const [senderProfiles, setSenderProfiles] = useState<Record<string, SenderProfile>>({});
+  const [otherTypingName, setOtherTypingName] = useState("Seller");
   const [draft, setDraft] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [loading, setLoading] = useState(false);
   const [sending, setSending] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
   const [otherTyping, setOtherTyping] = useState(false);
   const [error, setError] = useState("");
 
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesContainerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const selectedIdRef = useRef(selectedId);
   const typingChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
@@ -99,6 +110,7 @@ export default function BuyerInboxWidget() {
     if (!response.ok) throw new Error(result.error || "Unable to load messages.");
 
     setMessages(result.messages || []);
+    setSenderProfiles(result.senderProfiles || {});
 
     void fetch(`/api/chat/conversations/${id}/read`, {
       method: "PATCH",
@@ -111,12 +123,36 @@ export default function BuyerInboxWidget() {
   useEffect(() => {
     let active = true;
 
+    const updateCurrentUser = (user: {
+      id: string;
+      email?: string;
+      user_metadata?: Record<string, unknown>;
+    } | null) => {
+      setUserId(user?.id || "");
+
+      if (!user) {
+        setCurrentUserName("Customer");
+        return;
+      }
+
+      const meta = user.user_metadata || {};
+      const first = typeof meta.first_name === "string" ? meta.first_name.trim() : "";
+      const last = typeof meta.last_name === "string" ? meta.last_name.trim() : "";
+      const full = typeof meta.full_name === "string" ? meta.full_name.trim() : "";
+
+      setCurrentUserName(
+        [first, last].filter(Boolean).join(" ") ||
+        full ||
+        (user.email ? user.email.split("@")[0] : "Customer")
+      );
+    };
+
     void supabase.auth.getUser().then(({ data }) => {
-      if (active && data.user) setUserId(data.user.id);
+      if (active) updateCurrentUser(data.user);
     });
 
     const { data: auth } = supabase.auth.onAuthStateChange((_event, session) => {
-      setUserId(session?.user?.id || "");
+      updateCurrentUser(session?.user || null);
 
       if (!session?.user) {
         setConversations([]);
@@ -197,12 +233,20 @@ export default function BuyerInboxWidget() {
         const isTyping = Boolean(payload?.typing ?? payload?.isTyping);
         setOtherTyping(isTyping);
 
+        if (isTyping) {
+          const displayName =
+            typeof payload?.display_name === "string" && payload.display_name.trim()
+              ? payload.display_name.trim()
+              : selected?.seller.name || "Seller";
+          setOtherTypingName(displayName);
+        }
+
         if (typingTimerRef.current) clearTimeout(typingTimerRef.current);
 
         if (isTyping) {
           typingTimerRef.current = setTimeout(() => {
             setOtherTyping(false);
-          }, 2500);
+          }, 1800);
         }
       })
       .subscribe();
@@ -217,10 +261,18 @@ export default function BuyerInboxWidget() {
   }, [selectedId, userId]);
 
   useEffect(() => {
-    if (selectedId && !loading) {
-      bottomRef.current?.scrollIntoView({ behavior: "auto", block: "end" });
-    }
-  }, [selectedId, messages, loading, otherTyping]);
+    const container = messagesContainerRef.current;
+    if (!container) return;
+
+    const frame = window.requestAnimationFrame(() => {
+      container.scrollTo({
+        top: container.scrollHeight,
+        behavior: "smooth",
+      });
+    });
+
+    return () => window.cancelAnimationFrame(frame);
+  }, [messages, otherTyping]);
 
   async function openConversation(id: string) {
     setSelectedId(id);
@@ -258,17 +310,25 @@ export default function BuyerInboxWidget() {
     const extension = file.name.split(".").pop()?.toLowerCase() || "file";
     const path = `${selectedId}/${userId}/${crypto.randomUUID()}.${extension}`;
 
-    const { error: uploadError } = await supabase.storage
-      .from("chat-attachments")
-      .upload(path, file, {
-        cacheControl: "3600",
-        upsert: false,
-        contentType: file.type,
-      });
+    setUploading(true);
+    setUploadProgress(15);
 
-    if (uploadError) throw new Error(uploadError.message);
+    try {
+      const { error: uploadError } = await supabase.storage
+        .from("chat-attachments")
+        .upload(path, file, {
+          cacheControl: "3600",
+          upsert: false,
+          contentType: file.type,
+        });
 
-    return path;
+      if (uploadError) throw new Error(uploadError.message);
+
+      setUploadProgress(100);
+      return path;
+    } finally {
+      setUploading(false);
+    }
   }
 
   function broadcastTyping(isTyping: boolean) {
@@ -282,7 +342,7 @@ export default function BuyerInboxWidget() {
         typing: isTyping,
         userId,
         isTyping,
-        display_name: "Customer",
+        display_name: senderProfiles[userId]?.name || currentUserName,
       },
     });
   }
@@ -296,17 +356,38 @@ export default function BuyerInboxWidget() {
 
     if ((!body && !file) || !conversationId || sending || uploading) return;
 
+    const optimisticId = -Date.now();
+    let optimisticAdded = false;
+
     setSending(true);
     setError("");
 
     try {
-      let attachmentPath: string | undefined;
+      let attachmentPath = "";
 
       if (file) {
-        setUploading(true);
         attachmentPath = await uploadAttachment(file);
-        setUploading(false);
       }
+
+      const optimisticMessage: Message = {
+        id: optimisticId,
+        conversation_id: conversationId,
+        sender_id: userId,
+        body: body || null,
+        attachment_url: null,
+        created_at: new Date().toISOString(),
+        read_at: null,
+      };
+
+      setMessages((previous) => [...previous, optimisticMessage]);
+      optimisticAdded = true;
+
+      setDraft("");
+      setSelectedFile(null);
+      setUploadProgress(0);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+
+      broadcastTyping(false);
 
       const response = await fetch(
         `/api/chat/conversations/${conversationId}/messages`,
@@ -318,17 +399,34 @@ export default function BuyerInboxWidget() {
       );
 
       const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
+
+      if (!response.ok || !result.message) {
         throw new Error(result.error || "Message was not sent.");
       }
 
-      setDraft("");
-      setSelectedFile(null);
-      if (fileInputRef.current) fileInputRef.current.value = "";
+      setMessages((previous) =>
+        previous.map((message) =>
+          message.id === optimisticId ? result.message : message
+        )
+      );
 
-      broadcastTyping(false);
-      await loadMessages(conversationId);
+      if (file) {
+        void loadMessages(conversationId).catch((refreshError) => {
+          console.warn("Chat attachment refresh failed:", refreshError);
+        });
+      }
     } catch (err) {
+      if (optimisticAdded) {
+        setMessages((previous) =>
+          previous.filter((message) => message.id !== optimisticId)
+        );
+      }
+
+      if (!draft.trim()) setDraft(body);
+      if (file) {
+        setSelectedFile(file);
+      }
+
       setError(err instanceof Error ? err.message : "Message was not sent.");
     } finally {
       setSending(false);
@@ -347,19 +445,67 @@ export default function BuyerInboxWidget() {
     <div className="fixed bottom-16 right-3 z-[10000] sm:bottom-6 sm:right-6">
       {open && (
         <section className="mb-3 flex h-[min(380px,calc(100dvh-100px))] w-[min(320px,calc(100vw-16px))] flex-col overflow-hidden rounded-2xl border border-[#DCE9DF] bg-white shadow-[0_18px_65px_rgba(0,0,0,0.22)]">
-          <header className="relative flex shrink-0 items-center justify-between overflow-hidden bg-gradient-to-r from-[#104D30] via-[#17633F] to-[#218653] px-3.5 py-3 text-white">
-            <div className="absolute -right-5 -top-8 h-24 w-24 rounded-full bg-white/10" />
+          <header
+            className={`relative flex shrink-0 items-center justify-between overflow-hidden px-3.5 py-3 ${
+              selected
+                ? "border-b border-[#E2ECE5] bg-gradient-to-r from-[#EAF6EE] via-white to-[#F2F9F4] text-[#263B30]"
+                : "bg-gradient-to-r from-[#104D30] via-[#17633F] to-[#218653] text-white"
+            }`}
+          >
+            <div className={`absolute -right-5 -top-8 h-24 w-24 rounded-full ${
+              selected ? "bg-[#17633F]/5" : "bg-white/10"
+            }`} />
 
             <div className="relative flex min-w-0 items-center gap-2.5">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/25 bg-white/15 text-sm font-black">
-                G
+              <div className={`relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-full text-sm font-black ${
+                selected
+                  ? "border border-[#DCE9DF] bg-white text-[#17633F] shadow-sm"
+                  : "border border-white/25 bg-white/15 text-white"
+              }`}>
+                {selected ? (
+                  selected.seller.avatar || senderProfiles[selected.seller_user_id]?.avatar ? (
+                    <img
+                      src={selected.seller.avatar || senderProfiles[selected.seller_user_id]?.avatar || ""}
+                      alt={selected.seller.name}
+                      className="h-full w-full object-cover"
+                    />
+                  ) : selected.seller.official ? (
+                    <img
+                      src="/admin-picture.jpeg"
+                      alt="Gamora Online"
+                      className="h-full w-full object-cover"
+                    />
+                  ) : (
+                    selected.seller.name.trim().charAt(0).toUpperCase() || "S"
+                  )
+                ) : "G"}
               </div>
+
               <div className="min-w-0">
-                <h2 className="truncate text-xs font-extrabold">
-                  {selected ? selected.seller.name : "Gamora Online"}
+                {selected && (
+                  <p className="text-[8px] font-extrabold uppercase tracking-[0.12em] text-[#168052]">
+                    Gamora Online Marketplace
+                  </p>
+                )}
+                <h2 className="flex min-w-0 items-center gap-1 truncate text-xs font-extrabold">
+                  <span className="truncate">
+                    {selected ? `Chat with ${selected.seller.name}` : "Gamora Online"}
+                  </span>
+                  {selected?.seller.verified && (
+                    <svg
+                      viewBox="0 0 20 20"
+                      fill="currentColor"
+                      aria-label="Verified seller"
+                      className="h-3.5 w-3.5 shrink-0 text-[#168052]"
+                    >
+                      <path fillRule="evenodd" d="M10 1.5 12.2 3l2.65-.1.9 2.5 2.1 1.6-.8 2.55.8 2.55-2.1 1.6-.9 2.5-2.65-.1L10 17.5l-2.2-1.4-2.65.1-.9-2.5-2.1-1.6.8-2.55-.8-2.55 2.1-1.6.9-2.5 2.65.1L10 1.5Zm3.35 6.2a.9.9 0 0 0-1.3-1.25l-2.9 3-1.2-1.2a.9.9 0 0 0-1.27 1.27l1.85 1.85a.9.9 0 0 0 1.29-.01l3.53-3.66Z" clipRule="evenodd" />
+                    </svg>
+                  )}
                 </h2>
-                <p className="text-[10px] text-emerald-100">
-                  {selected ? "Private conversation" : "Marketplace inbox"}
+                <p className={`text-[10px] ${
+                  selected ? "text-[#668071]" : "text-emerald-100"
+                }`}>
+                  {selected ? "Private buyer and seller chat" : "Marketplace inbox"}
                 </p>
               </div>
             </div>
@@ -411,13 +557,20 @@ export default function BuyerInboxWidget() {
           ) : selectedId ? (
             <>
               <div
-                className="min-h-0 flex-1 overflow-y-auto px-3 py-3"
-                style={{
-                  backgroundColor: "#F5FAF6",
-                  backgroundImage:
-                    "radial-gradient(circle at 15% 15%, rgba(22,128,82,0.045), transparent 35%)",
-                }}
+                ref={messagesContainerRef}
+                className="min-h-0 flex-1 space-y-3 overflow-y-auto bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-[#EDF7F0] via-[#F8FBF9] to-[#F3F8F4] px-3 py-3"
               >
+                {otherTyping && (
+                  <div className="flex w-fit items-center gap-2 rounded-2xl rounded-bl-md border border-emerald-100 bg-white px-4 py-3 text-xs font-medium text-emerald-800 shadow-sm">
+                    <span>{otherTypingName} is typing</span>
+                    <span className="flex items-center gap-1">
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#1686D9]" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#1686D9] [animation-delay:150ms]" />
+                      <span className="h-1.5 w-1.5 animate-bounce rounded-full bg-[#1686D9] [animation-delay:300ms]" />
+                    </span>
+                  </div>
+                )}
+
                 {loading && (
                   <p className="py-5 text-center text-[10px] text-slate-500">
                     Loading messages...
@@ -439,123 +592,142 @@ export default function BuyerInboxWidget() {
 
                 {messages.map((message, index) => {
                   const mine = message.sender_id === userId;
-                  const previous = messages[index - 1];
-                  const showDate =
-                    !previous ||
-                    new Date(previous.created_at).toDateString() !==
-                      new Date(message.created_at).toDateString();
+                  const profile = senderProfiles[message.sender_id];
+                  const displayName = profile?.name || (mine ? "You" : selected?.seller.name || "Seller");
+                  const initial = displayName.trim().charAt(0).toUpperCase() || "?";
+                  const currentDate = new Date(message.created_at).toDateString();
+                  const previousDate = index > 0
+                    ? new Date(messages[index - 1].created_at).toDateString()
+                    : null;
+                  const showDate = index === 0 || currentDate !== previousDate;
 
                   return (
                     <div key={message.id}>
                       {showDate && (
-                        <div className="my-3 flex justify-center">
-                          <span className="rounded-full border border-[#E2ECE5] bg-white/90 px-2.5 py-1 text-[9px] font-semibold text-slate-500 shadow-sm">
+                        <div className="flex justify-center py-3">
+                          <span className="rounded-full border border-[#E3ECE6] bg-white px-3 py-1 text-[10px] font-semibold text-slate-500 shadow-sm">
                             {formatDate(message.created_at)}
                           </span>
                         </div>
                       )}
 
-                      <div className={`mb-2 flex items-end gap-1.5 ${mine ? "justify-end" : "justify-start"}`}>
+                      <div className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
                         {!mine && (
-                          <div className="mb-4 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-[#DCE9DF] bg-white text-[9px] font-black text-[#17633F]">
-                            G
+                          <div
+                            className="mb-5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#E5F1E9] text-xs font-bold text-[#17613F]"
+                            title={displayName}
+                          >
+                            {profile?.avatar ? (
+                              <img
+                                src={profile.avatar}
+                                alt={displayName}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : initial}
                           </div>
                         )}
 
-                        <div
-                          className={`max-w-[82%] rounded-2xl px-3 py-2 shadow-sm ${
+                        <div className={`flex w-fit max-w-[88%] flex-col sm:max-w-[78%] ${mine ? "items-end" : "items-start"}`}>
+                          <div className={`w-full rounded-[18px] px-3 py-2.5 shadow-[0_3px_12px_rgba(20,50,30,0.06)] ${
                             mine
-                              ? "rounded-br-sm bg-gradient-to-br from-[#17633F] to-[#218653] text-white"
-                              : "rounded-bl-sm border border-[#E2ECE5] bg-white text-[#263B30]"
-                          }`}
-                        >
-                          {message.attachment_url && (
-                            <a
-                              href={message.attachment_url}
-                              target="_blank"
-                              rel="noreferrer"
-                              className={`mb-1 block overflow-hidden rounded-lg text-[10px] font-semibold underline ${
-                                mine ? "text-emerald-50" : "text-[#17633F]"
-                              }`}
-                            >
-                              {/\.(jpg|jpeg|png|webp)(\?|$)/i.test(message.attachment_url) ? (
-                                <img
-                                  src={message.attachment_url}
-                                  alt="Chat attachment"
-                                  className="max-h-32 max-w-full rounded-lg object-cover"
-                                />
-                              ) : (
-                                <span className="flex items-center gap-1.5 rounded-lg bg-black/5 px-2 py-2">
-                                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" className="h-4 w-4">
-                                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
-                                    <path d="M14 2v6h6M8 13h8M8 17h6" />
-                                  </svg>
-                                  View attachment
-                                </span>
-                              )}
-                            </a>
-                          )}
-
-                          {message.body && (
-                            <p className="whitespace-pre-wrap break-words text-[11px] leading-relaxed">
-                              {message.body}
-                            </p>
-                          )}
-
-                          <p className={`mt-1 flex items-center justify-end gap-1 text-[9px] ${
-                            mine ? "text-emerald-100" : "text-slate-400"
+                              ? "rounded-br-md bg-gradient-to-br from-[#168052] to-[#0E5B3B] text-white shadow-[0_6px_18px_rgba(17,99,68,0.17)]"
+                              : "rounded-bl-md border border-[#E3ECE6] bg-white text-[#263B30]"
                           }`}>
-                            {formatTime(message.created_at)}
+                            {message.attachment_url && (
+                              <div className="mb-2">
+                                {message.attachment_url.toLowerCase().includes(".pdf") ? (
+                                  <a
+                                    href={message.attachment_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="text-sm font-semibold underline"
+                                  >
+                                    View attached PDF
+                                  </a>
+                                ) : (
+                                  <a href={message.attachment_url} target="_blank" rel="noreferrer">
+                                    <img
+                                      src={message.attachment_url}
+                                      alt="Chat attachment"
+                                      className="max-h-64 max-w-full rounded-lg object-contain"
+                                    />
+                                  </a>
+                                )}
+                              </div>
+                            )}
+
+                            {message.body && (
+                              <p className="whitespace-pre-wrap break-words text-sm leading-relaxed">
+                                {message.body}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className={`mt-1 flex items-center gap-1 px-1 text-[10px] text-slate-400 ${
+                            mine ? "justify-end" : "justify-start"
+                          }`}>
+                            <span>{formatTime(message.created_at)}</span>
                             {mine && (
-                              <span className={message.read_at ? "font-black text-white" : "text-emerald-100"}>
+                              <span
+                                className={`font-extrabold ${message.read_at ? "text-sky-500" : "text-slate-400"}`}
+                                title={message.read_at ? "Read" : "Sent"}
+                                aria-label={message.read_at ? "Read" : "Sent"}
+                              >
                                 {message.read_at ? "✓✓" : "✓"}
                               </span>
                             )}
-                          </p>
+                          </div>
                         </div>
+
+                        {mine && (
+                          <div
+                            className="mb-5 flex h-8 w-8 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#DDF0E4] text-xs font-bold text-[#17613F]"
+                            title="You"
+                          >
+                            {profile?.avatar ? (
+                              <img
+                                src={profile.avatar}
+                                alt={displayName}
+                                className="h-full w-full object-cover"
+                              />
+                            ) : initial}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
                 })}
 
-                {otherTyping && (
-                  <div className="mb-2 flex items-center gap-2">
-                    <div className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-[9px] font-black text-[#17633F]">
-                      G
-                    </div>
-                    <div className="rounded-2xl rounded-bl-sm border border-[#E2ECE5] bg-white px-3 py-2 text-[10px] text-slate-500">
-                      Seller is typing...
-                    </div>
-                  </div>
-                )}
 
-                <div ref={bottomRef} />
-              </div>
+\n              </div>
 
-              <form
-                onSubmit={sendMessage}
-                className="shrink-0 border-t border-[#E2ECE5] bg-white p-2.5"
-              >
+              <div className="shrink-0 border-t border-[#E2ECE5] bg-white p-3 shadow-[0_-5px_20px_rgba(20,50,30,0.035)]">
                 {selectedFile && (
-                  <div className="mb-2 flex items-center justify-between rounded-lg bg-[#EFF7F1] px-2.5 py-1.5">
-                    <span className="min-w-0 truncate text-[10px] font-semibold text-[#17633F]">
-                      {selectedFile.name}
-                    </span>
+                  <div className="mb-2 flex items-center justify-between rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-800">
+                    <span className="min-w-0 truncate">{selectedFile.name}</span>
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedFile(null);
                         if (fileInputRef.current) fileInputRef.current.value = "";
                       }}
-                      className="ml-2 text-sm font-bold text-slate-500"
-                      aria-label="Remove attachment"
+                      className="ml-3 shrink-0 font-semibold"
                     >
-                      ×
+                      Remove
                     </button>
                   </div>
                 )}
 
-                <div className="flex items-end gap-2">
+                {uploading && (
+                  <p className="mb-2 text-xs text-emerald-700">
+                    Uploading attachment... {uploadProgress}%
+                  </p>
+                )}
+
+                <form
+                  onSubmit={sendMessage}
+                  className="flex items-end gap-2 rounded-[20px] border border-[#DCE9DF] bg-[#F7FAF8] p-2 focus-within:border-[#15945D] focus-within:bg-white"
+                >
                   <input
                     ref={fileInputRef}
                     type="file"
@@ -580,11 +752,9 @@ export default function BuyerInboxWidget() {
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
                     aria-label="Attach a file"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#EAF6EE] text-[#17633F] transition hover:bg-[#DCEFE2]"
+                    className="flex h-11 shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#DCE8E0] bg-white px-3 text-xs font-bold text-[#176344] transition hover:bg-[#EAF6EE]"
                   >
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" className="h-4 w-4">
-                      <path d="m21.4 11.1-8.9 8.9a6 6 0 0 1-8.5-8.5l9.2-9.2a4 4 0 0 1 5.7 5.7l-9.2 9.2a2 2 0 0 1-2.8-2.8l8.5-8.5" />
-                    </svg>
+                    Attach
                   </button>
 
                   <textarea
@@ -600,21 +770,21 @@ export default function BuyerInboxWidget() {
                         event.currentTarget.form?.requestSubmit();
                       }
                     }}
-                    rows={1}
+                    rows={2}
                     maxLength={5000}
-                    placeholder="Write a message..."
-                    className="max-h-20 min-h-9 min-w-0 flex-1 resize-none rounded-xl border border-[#DCE9DF] bg-[#F7FAF8] px-3 py-2 text-[11px] outline-none transition focus:border-[#15945D]"
+                    placeholder="Write your message..."
+                    className="block min-h-11 min-w-0 flex-1 resize-y border-0 bg-transparent p-3 text-sm text-[#24372D] outline-none placeholder:text-[#91A499] focus:ring-0"
                   />
 
                   <button
                     type="submit"
-                    disabled={(!draft.trim() && !selectedFile) || sending || uploading}
-                    className="flex h-9 shrink-0 items-center justify-center rounded-xl bg-[#17633F] px-3.5 text-[10px] font-extrabold text-white shadow-sm transition hover:bg-[#104D30] disabled:opacity-40"
+                    disabled={(!draft.trim() && !selectedFile) || sending || uploading || !selectedId}
+                    className="h-11 shrink-0 rounded-xl bg-[#168052] px-5 text-xs font-extrabold text-white transition hover:bg-[#0E5B3B] disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    {uploading ? "..." : sending ? "..." : "Send"}
+                    {sending ? "Sending..." : "Send"}
                   </button>
-                </div>
-              </form>
+                </form>
+              </div>
             </>
           ) : (
             <div className="min-h-0 flex-1 overflow-y-auto bg-[#FBFDFC]">
@@ -643,17 +813,23 @@ export default function BuyerInboxWidget() {
                     onClick={() => void openConversation(item.id)}
                     className="flex w-full items-center gap-2.5 border-b border-[#EDF2EE] px-3.5 py-3 text-left transition hover:bg-[#F1F8F3]"
                   >
-                    {item.product?.image ? (
-                      <img
-                        src={item.product.image}
-                        alt=""
-                        className="h-11 w-11 shrink-0 rounded-full border border-[#E5EEE7] object-cover"
-                      />
-                    ) : (
-                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#EAF6EE] text-sm font-black text-[#17633F]">
-                        {item.seller.name.charAt(0).toUpperCase()}
-                      </span>
-                    )}
+                    <span className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#E5EEE7] bg-[#EAF6EE] text-sm font-black text-[#17633F]">
+                      {item.seller.avatar || senderProfiles[item.seller_user_id]?.avatar ? (
+                        <img
+                          src={item.seller.avatar || senderProfiles[item.seller_user_id]?.avatar || ""}
+                          alt={item.seller.name}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : item.seller.official ? (
+                        <img
+                          src="/admin-picture.jpeg"
+                          alt="Gamora Online"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        item.seller.name.trim().charAt(0).toUpperCase() || "S"
+                      )}
+                    </span>
 
                     <span className="min-w-0 flex-1">
                       <span className="flex min-w-0 items-center gap-1">

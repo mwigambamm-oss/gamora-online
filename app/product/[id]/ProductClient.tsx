@@ -58,6 +58,18 @@ type SellerStore = {
 type Review = {
   id: number;
   product_id: number;
+  user_id: string | null;
+  rating: number;
+  comment: string;
+  image_urls?: string[];
+  review_edit_count?: number;
+  created_at: string;
+};
+
+type StarterReview = {
+  id: number;
+  product_id: number;
+  author_name: string;
   rating: number;
   comment: string;
   created_at: string;
@@ -153,6 +165,12 @@ const [cartCount, setCartCount] = useState(0);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState("");
   const [reviewLoading, setReviewLoading] = useState(false);
+  const [myReviewId, setMyReviewId] = useState<number | null>(null);
+  const [reviewEditCount, setReviewEditCount] = useState(0);
+  const [reviewFormOpen, setReviewFormOpen] = useState(false);
+  const [starterReviews, setStarterReviews] = useState<StarterReview[]>([]);
+  const [reviewImageFiles, setReviewImageFiles] = useState<File[]>([]);
+  const [existingReviewImageUrls, setExistingReviewImageUrls] = useState<string[]>([]);
 
   
 
@@ -263,6 +281,35 @@ fetch(`/api/products/${productId}/seller`, { cache: "no-store" })
           });
 
       setReviews(reviewData || []);
+
+      const { data: starterData, error: starterError } = await supabase
+        .from("product_review_starters")
+        .select("id,product_id,author_name,rating,comment,created_at")
+        .eq("product_id", productId)
+        .eq("is_active", true)
+        .order("created_at", { ascending: false });
+
+      if (starterError) {
+        console.error("Failed to load Gamora Team reviews:", starterError);
+      }
+      setStarterReviews((starterData || []) as StarterReview[]);
+
+      const { data: authData } = await supabase.auth.getUser();
+      const currentUser = authData.user;
+
+      const ownReview = currentUser
+        ? (reviewData || []).find(
+            (review: Review) => review.user_id === currentUser.id
+          )
+        : null;
+
+      setMyReviewId(ownReview?.id ?? null);
+      setReviewEditCount(Number(ownReview?.review_edit_count || 0));
+      setReviewFormOpen(false);
+      setReviewRating(5);
+      setReviewComment("");
+      setReviewImageFiles([]);
+      setExistingReviewImageUrls([]);
     }
 
     load();
@@ -564,28 +611,121 @@ const selectedColorSizeLines = selectedColor.flatMap((color) =>
 
     setReviewLoading(true);
 
-    const { data, error } = await supabase
-      .from("product_reviews")
-      .insert({
-        product_id: product.id,
-        rating: reviewRating,
-        comment,
-      })
-      .select()
-      .single();
+    const { data: authData, error: authError } =
+      await supabase.auth.getUser();
+
+    if (authError || !authData.user) {
+      setReviewLoading(false);
+
+      const returnTo =
+        window.location.pathname +
+        window.location.search +
+        "#reviews";
+
+      router.push(`/login?redirect=${encodeURIComponent(returnTo)}`);
+      return;
+    }
+
+    const user = authData.user;
+
+    const uploadedImageUrls: string[] = [];
+
+    for (const file of reviewImageFiles) {
+      if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+        setReviewLoading(false);
+        alert("Please upload JPG, PNG or WebP images only.");
+        return;
+      }
+
+      if (file.size > 5 * 1024 * 1024) {
+        setReviewLoading(false);
+        alert("Each image must be 5MB or smaller.");
+        return;
+      }
+
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "-");
+      const imagePath = `${user.id}/${product.id}/${crypto.randomUUID()}-${safeName}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from("product-review-images")
+        .upload(imagePath, file, {
+          contentType: file.type,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        setReviewLoading(false);
+        console.error("Review image upload failed:", uploadError);
+        alert(`Image upload failed: ${uploadError.message}`);
+        return;
+      }
+
+      const { data: publicUrl } = supabase.storage
+        .from("product-review-images")
+        .getPublicUrl(imagePath);
+
+      uploadedImageUrls.push(publicUrl.publicUrl);
+    }
+
+    const reviewPayload = {
+      product_id: product.id,
+      user_id: user.id,
+      rating: reviewRating,
+      comment,
+      image_urls: [...existingReviewImageUrls, ...uploadedImageUrls],
+      updated_at: new Date().toISOString(),
+      ...(myReviewId ? { review_edit_count: reviewEditCount + 1 } : {}),
+    };
+
+    const query = myReviewId
+      ? supabase
+          .from("product_reviews")
+          .update(reviewPayload)
+          .eq("id", myReviewId)
+          .eq("user_id", user.id)
+      : supabase
+          .from("product_reviews")
+          .insert(reviewPayload);
+
+    const { data, error } = await query.select().single();
 
     setReviewLoading(false);
 
     if (error) {
-      console.error("Review submit error:", error);
-      alert("Failed to submit review. Please try again.");
+      console.error("Review submit error details:", {
+        message: error.message,
+        code: error.code,
+        details: error.details,
+        hint: error.hint,
+        error: JSON.stringify(error, Object.getOwnPropertyNames(error)),
+      });
+
+      alert(
+        error.code === "23505"
+          ? "You have already reviewed this product. Refresh and edit your review."
+          : `Review failed: ${error.message || "Unknown database error"}`
+      );
       return;
     }
 
     if (data) {
-      setReviews((current) => [data as Review, ...current]);
+      const savedReview = data as Review;
+      setReviews((current) => [
+        savedReview,
+        ...current.filter((review) => review.id !== savedReview.id),
+      ]);
+      setMyReviewId(savedReview.id);
+      setReviewEditCount(Number(savedReview.review_edit_count || 0));
       setReviewComment("");
       setReviewRating(5);
+      setExistingReviewImageUrls([]);
+      setReviewImageFiles([]);
+      setReviewFormOpen(false);
+
+      const fileInput = document.getElementById("review-photo-input") as HTMLInputElement | null;
+      if (fileInput) fileInput.value = "";
+
+      alert(myReviewId ? "Your review has been updated." : "Your review has been submitted.");
     }
   }
 
@@ -1967,12 +2107,75 @@ const selectedColorSizeLines = selectedColor.flatMap((color) =>
 
         </div>
 
+        {/* GAMORA TEAM STARTER REVIEWS */}
+        {starterReviews.length > 0 && (
+          <div className="mt-6">
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h3 className="text-sm font-semibold text-slate-800">
+                {t("Gamora Team Notes", "Maoni ya Timu ya Gamora")}
+              </h3>
+              <span className="rounded-full bg-sky-50 px-2.5 py-1 text-[10px] font-semibold text-sky-700">
+                Gamora Team
+              </span>
+            </div>
+
+            <div className="space-y-3">
+              {starterReviews.map((review) => (
+                <article key={review.id} className="rounded-lg border border-sky-100 bg-sky-50/40 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-slate-800">
+                      {review.author_name || "Gamora Team"}
+                    </span>
+                    <span className="text-sm text-amber-500">
+                      {"★".repeat(review.rating)}
+                      <span className="text-slate-300">
+                        {"★".repeat(Math.max(0, 5 - review.rating))}
+                      </span>
+                    </span>
+                  </div>
+                  <p className="mt-2 text-sm leading-5 text-slate-600">
+                    {review.comment}
+                  </p>
+                  <p className="mt-2 text-[10px] text-slate-400">
+                    {t("Initial product note by Gamora", "Maoni ya awali ya bidhaa kutoka Gamora")}
+                  </p>
+                </article>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* WRITE REVIEW */}
 
+        {myReviewId && !reviewFormOpen ? (
+          <div className="mt-6">
+            {reviewEditCount < 1 ? (
+              <button
+                type="button"
+                onClick={() => {
+                  const ownReview = reviews.find((review) => review.id === myReviewId);
+                  if (!ownReview) return;
+                  setReviewRating(ownReview.rating);
+                  setReviewComment(ownReview.comment);
+                  setExistingReviewImageUrls(ownReview.image_urls || []);
+                  setReviewImageFiles([]);
+                  setReviewFormOpen(true);
+                }}
+                className="rounded-lg border border-sky-700 px-4 py-2 text-sm font-medium text-sky-700 hover:bg-sky-50"
+              >
+                Edit Review
+              </button>
+            ) : (
+              <p className="text-xs text-slate-500">
+                You have used your one allowed review edit.
+              </p>
+            )}
+          </div>
+        ) : !myReviewId || reviewFormOpen ? (
         <div className="mt-6 rounded-lg border border-slate-200 p-3">
 
           <h3 className="text-[14px] font-normal text-slate-800">
-            {t("Leave a Review", "Acha Maoni")}
+            {myReviewId ? "Edit Your Review" : t("Leave a Review", "Acha Maoni")}
           </h3>
 
           {/* STAR SELECTOR */}
@@ -2010,6 +2213,49 @@ const selectedColorSizeLines = selectedColor.flatMap((color) =>
             className="mt-4 min-h-[110px] w-full resize-y rounded-xl border border-slate-200 p-3 text-[13px] text-slate-700 outline-none placeholder:text-slate-400 focus:border-sky-700"
           />
 
+          {/* OPTIONAL REVIEW PHOTOS */}
+          <div className="mt-4">
+            <label className="block text-xs font-medium text-slate-700">
+              {t("Add photos (optional)", "Ongeza picha (si lazima)")}
+            </label>
+
+            <input
+              id="review-photo-input"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              multiple
+              onChange={(event) => {
+                const files = Array.from(event.target.files || []);
+
+                if (files.length + existingReviewImageUrls.length > 5) {
+                  alert("You can attach up to 5 images to a review.");
+                  event.target.value = "";
+                  return;
+                }
+
+                setReviewImageFiles(files);
+              }}
+              className="mt-2 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-xs file:font-medium"
+            />
+
+            <p className="mt-1 text-[11px] text-slate-400">
+              JPG, PNG or WebP. Maximum 5MB each, up to 5 photos.
+            </p>
+
+            {existingReviewImageUrls.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {existingReviewImageUrls.map((url, index) => (
+                  <img
+                    key={index}
+                    src={url}
+                    alt="Review attachment"
+                    className="h-16 w-16 rounded-lg border border-slate-200 object-cover"
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
           {/* SUBMIT */}
 
           <button
@@ -2020,10 +2266,13 @@ const selectedColorSizeLines = selectedColor.flatMap((color) =>
           >
             {reviewLoading
               ? "Submitting..."
+              : myReviewId
+              ? "Update Review"
               : "Submit Review"}
           </button>
 
         </div>
+        ) : null}
 
         {/* EXISTING REVIEWS */}
 
@@ -2051,6 +2300,20 @@ const selectedColorSizeLines = selectedColor.flatMap((color) =>
                 <p className="mt-2 text-[13px] leading-5 text-slate-600">
                   {review.comment}
                 </p>
+
+                {review.image_urls && review.image_urls.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {review.image_urls.map((url, index) => (
+                      <a key={index} href={url} target="_blank" rel="noreferrer">
+                        <img
+                          src={url}
+                          alt="Customer review"
+                          className="h-20 w-20 rounded-lg border border-slate-200 object-cover"
+                        />
+                      </a>
+                    ))}
+                  </div>
+                )}
 
                 <p className="mt-2 text-[11px] text-slate-400">
                   {new Date(

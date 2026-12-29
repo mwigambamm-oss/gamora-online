@@ -61,6 +61,7 @@ type Review = {
   user_id: string | null;
   rating: number;
   comment: string;
+  reviewer_name?: string | null;
   image_urls?: string[];
   review_edit_count?: number;
   created_at: string;
@@ -667,9 +668,39 @@ const selectedColorSizeLines = selectedColor.flatMap((color) =>
       uploadedImageUrls.push(publicUrl.publicUrl);
     }
 
+    const metadata = user.user_metadata || {};
+
+    const firstName =
+      typeof metadata.first_name === "string"
+        ? metadata.first_name.trim()
+        : typeof metadata.firstName === "string"
+        ? metadata.firstName.trim()
+        : "";
+
+    const lastName =
+      typeof metadata.last_name === "string"
+        ? metadata.last_name.trim()
+        : typeof metadata.lastName === "string"
+        ? metadata.lastName.trim()
+        : "";
+
+    const fullName =
+      (typeof metadata.full_name === "string" ? metadata.full_name.trim() : "") ||
+      (typeof metadata.name === "string" ? metadata.name.trim() : "");
+
+    const accountName =
+      [firstName, lastName].filter(Boolean).join(" ") ||
+      fullName ||
+      "Verified Customer";
+
+    const existingReviewerName = myReviewId
+      ? reviews.find((review) => review.id === myReviewId)?.reviewer_name
+      : null;
+
     const reviewPayload = {
       product_id: product.id,
       user_id: user.id,
+      reviewer_name: existingReviewerName || accountName,
       rating: reviewRating,
       comment,
       image_urls: [...existingReviewImageUrls, ...uploadedImageUrls],
@@ -2284,6 +2315,10 @@ const selectedColorSizeLines = selectedColor.flatMap((color) =>
                 key={review.id}
                 className="rounded-lg border border-slate-200 p-3"
               >
+
+                <p className="mb-1 text-sm font-semibold text-slate-800">
+                  {review.reviewer_name || (review.user_id ? "Verified Customer" : "Customer")}
+                </p>
 
                 <div className="text-[15px] text-amber-400">
                   {"★".repeat(review.rating)}

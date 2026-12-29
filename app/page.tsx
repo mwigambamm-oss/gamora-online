@@ -120,6 +120,7 @@ export default function HomePage() {
   const [maxPrice, setMaxPrice] = useState("");
   const [accountInitial, setAccountInitial] = useState<string | null>(null);
   const [savedCategoryNames, setSavedCategoryNames] = useState<string[]>([]);
+  const [showAllCategories, setShowAllCategories] = useState(false);
   const [categoryImageUrls, setCategoryImageUrls] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -2065,7 +2066,10 @@ export default function HomePage() {
           />
 
           <div className="mt-6 flex gap-4 overflow-x-auto pb-3 scrollbar-hide lg:grid lg:grid-cols-9 lg:overflow-visible">
-            {categories.map((category) => (
+            {(showAllCategories
+              ? categories.filter((category) => categoryImageUrls[category] || CATEGORY_IMAGES[category])
+              : categories.filter((category) => categoryImageUrls[category] || CATEGORY_IMAGES[category]).slice(0, 9)
+            ).map((category) => (
               <Link
                 key={category}
                 href={`/category/${encodeURIComponent(category)}`}
@@ -2091,6 +2095,22 @@ export default function HomePage() {
               </Link>
             ))}
           </div>
+
+          {categories.filter(
+            (category) => categoryImageUrls[category] || CATEGORY_IMAGES[category]
+          ).length > 9 && (
+            <div className="mt-5 text-center">
+              <button
+                type="button"
+                onClick={() => setShowAllCategories((current) => !current)}
+                className="inline-flex items-center justify-center rounded-full border border-[#E30613] bg-white px-7 py-2.5 text-sm font-bold text-[#26332C] transition hover:bg-[#E30613] hover:text-white"
+              >
+                {showAllCategories
+                  ? language === "sw" ? "Ficha" : "View Less"
+                  : language === "sw" ? "Ona Makundi Zaidi" : "View More"}
+              </button>
+            </div>
+          )}
         </div>
       </section>
 

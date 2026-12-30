@@ -633,45 +633,8 @@ export default function CheckoutPage() {
         );
       }
 
-      let paymentIssue = "";
-      if (
-        paymentMethod === "M-Pesa" ||
-        paymentMethod === "Mix by Yas"
-      ) {
-        const network =
-          paymentMethod === "M-Pesa"
-            ? "mpesa"
-            : "mixx";
-
-        const paymentResponse =
-          await fetch(
-            "/api/payments/stakaba",
-            {
-              method: "POST",
-
-              headers: {
-                "Content-Type":
-                  "application/json",
-              },
-
-              body: JSON.stringify({
-                amount:
-                  Number(result.total),
-                mobileNumber:
-                  phone,
-                network,
-                orderId:
-                  newOrderNumber,
-              }),
-            }
-          );
-
-        if (!paymentResponse.ok) {
-          const paymentResult = await paymentResponse.json().catch(() => ({}));
-          paymentIssue = paymentResult?.error || "The order was saved, but the payment request could not be started. Please contact support with your order number.";
-        }
-      }
-
+      // Manual payment is handled using the payment instructions
+      // displayed at checkout. Payment remains pending until verified.
       localStorage.removeItem(
         "gamora_cart"
       );
@@ -681,7 +644,6 @@ export default function CheckoutPage() {
       );
 
       setOrderPlaced(true);
-      if (paymentIssue) alert(paymentIssue);
     } catch (error) {
       console.error(
         "Order error:",

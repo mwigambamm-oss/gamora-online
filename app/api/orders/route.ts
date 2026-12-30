@@ -45,6 +45,7 @@ type OrderBody = {
     quoteCreatedAt?: string;
   } | null;
   deliveryMethod?: "pickup" | "delivery";
+  paymentMethod?: "M-Pesa" | "Mix by Yas" | "NMB Bank" | "CRDB Bank" | "Cash";
   items?: OrderItem[];
   subtotal?: number;
   discountTotal?: number;
@@ -265,6 +266,7 @@ export async function POST(request: Request) {
       deliveryFee,
       deliveryQuote,
       deliveryMethod,
+      paymentMethod,
       items,
       subtotal,
       discountTotal,
@@ -272,6 +274,24 @@ export async function POST(request: Request) {
       status,
       createdAt,
     } = body;
+
+    const allowedPaymentMethods = [
+      "M-Pesa",
+      "Mix by Yas",
+      "NMB Bank",
+      "CRDB Bank",
+      "Cash",
+    ];
+
+    if (
+      typeof paymentMethod !== "string" ||
+      !allowedPaymentMethods.includes(paymentMethod)
+    ) {
+      return NextResponse.json(
+        { error: "A valid payment method is required." },
+        { status: 400 }
+      );
+    }
 
     const orderItems = Array.isArray(items) ? items : [];
 
@@ -433,6 +453,7 @@ export async function POST(request: Request) {
         customer_notes: customer?.notes || "",
         customer_address: customer?.address || "",
         delivery_method: isPickup ? "pickup" : "delivery",
+        payment_method: paymentMethod,
         latitude,
         longitude,
         distance_km: isPickup ? null : safeDistanceKm,

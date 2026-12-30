@@ -4,7 +4,8 @@ import { createClient } from "@supabase/supabase-js";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { enforceRateLimit } from "@/lib/server/rate-limit";
-import { bulkUnitPrice, darEsSalaamDistanceKm } from "@/lib/security/marketplace-pricing.mjs";
+import { bulkUnitPrice } from "@/lib/security/marketplace-pricing.mjs";
+import { createDeliveryQuote } from "@/lib/delivery/quote";
 import { readLimitedBody } from "@/lib/server/read-limited-body";
 
 const processingOrders = new Set<string>();
@@ -34,6 +35,15 @@ type OrderBody = {
   };
   distanceKm?: number | null;
   deliveryFee?: number | null;
+  deliveryQuote?: {
+    deliveryFee?: number;
+    distanceKm?: number;
+    distanceMeters?: number | null;
+    durationSeconds?: number | null;
+    provider?: string;
+    pricingVersion?: number;
+    quoteCreatedAt?: string;
+  } | null;
   deliveryMethod?: "pickup" | "delivery";
   items?: OrderItem[];
   subtotal?: number;
@@ -226,18 +236,6 @@ async function rollbackStock(
   items.length = 0;
 }
 
-function isInsideDarEsSalaam(
-  latitude: number,
-  longitude: number
-): boolean {
-  return (
-    latitude >= -7.05 &&
-    latitude <= -6.55 &&
-    longitude >= 38.95 &&
-    longitude <= 39.45
-  );
-}
-
 export async function POST(request: Request) {
   const rate = await enforceRateLimit(request, "guest-checkout", 15, 900);
   if (!rate.allowed) return NextResponse.json({ error: "Too many checkout attempts. Please try again later." }, { status: 429, headers: { "Retry-After": String(rate.retryAfter) } });
@@ -265,6 +263,7 @@ export async function POST(request: Request) {
       location,
       distanceKm,
       deliveryFee,
+      deliveryQuote,
       deliveryMethod,
       items,
       subtotal,
@@ -363,24 +362,65 @@ export async function POST(request: Request) {
       );
     }
 
-    const outsideDar =
-      !isPickup &&
-      latitude !== null &&
-      longitude !== null &&
-      !isInsideDarEsSalaam(latitude, longitude);
+    // Recalculate delivery using the authoritative server-side route.
+    let serverQuote: Awaited<ReturnType<typeof createDeliveryQuote>> | null =
+      null;
 
-    // Reduce stock before saving the order.
+    if (!isPickup && latitude !== null && longitude !== null) {
+      try {
+        serverQuote = await createDeliveryQuote(latitude, longitude);
+      } catch (quoteError) {
+        console.error("ORDER DELIVERY QUOTE ERROR:", quoteError);
+
+        return NextResponse.json(
+          {
+            error:
+              quoteError instanceof Error
+                ? quoteError.message
+                : "Unable to verify the delivery quotation. Please try again.",
+          },
+          { status: 503 }
+        );
+      }
+
+      const submittedFee = Number(deliveryQuote?.deliveryFee);
+      const submittedPricingVersion = Number(
+        deliveryQuote?.pricingVersion
+      );
+      const submittedProvider = deliveryQuote?.provider;
+
+      if (
+        !deliveryQuote ||
+        !Number.isFinite(submittedFee) ||
+        submittedFee !== serverQuote.deliveryFee ||
+        submittedProvider !== serverQuote.provider ||
+        submittedPricingVersion !== serverQuote.pricingVersion
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Delivery fee has changed. Please review the updated quotation and place your order again.",
+            deliveryQuote: serverQuote,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    const safeDistanceKm = serverQuote?.distanceKm ?? 0;
+    const safeDeliveryFee = serverQuote?.deliveryFee ?? 0;
+
+    // Verify current product prices and stock before calculating totals.
     await changeStock(db, orderItems, changedStock);
 
-    const safeSubtotal = orderItems.reduce((sum, item) => sum + Number(item.price) * Number(item.quantity), 0);
-    let safeDistanceKm = 0;
-    let safeDeliveryFee = 0;
-    if (!isPickup && !outsideDar && latitude !== null && longitude !== null) {
-      safeDistanceKm = darEsSalaamDistanceKm(latitude, longitude);
-      if (safeDistanceKm > 0) safeDeliveryFee = Math.max(500, Math.round((safeDistanceKm * 671) / 100) * 100);
-    }
-    const safeTotal = safeSubtotal + safeDeliveryFee;
+    // Prices have now been replaced with database-authoritative prices.
+    const safeSubtotal = orderItems.reduce(
+      (sum, item) =>
+        sum + Number(item.price) * Number(item.quantity),
+      0
+    );
 
+    const safeTotal = safeSubtotal + safeDeliveryFee;
 
     // Let Supabase generate the orders identity ID.
     const { data: order, error: orderError } = await db
@@ -397,6 +437,19 @@ export async function POST(request: Request) {
         longitude,
         distance_km: isPickup ? null : safeDistanceKm,
         delivery_fee: safeDeliveryFee,
+        route_distance_meters: isPickup
+          ? null
+          : serverQuote?.distanceMeters ?? null,
+        route_duration_seconds: isPickup
+          ? null
+          : serverQuote?.durationSeconds ?? null,
+        route_provider: isPickup
+          ? null
+          : serverQuote?.provider ?? null,
+        delivery_pricing_version: serverQuote?.pricingVersion ?? 1,
+        delivery_quote_created_at: isPickup
+          ? null
+          : serverQuote?.quoteCreatedAt ?? null,
         items: orderItems,
         subtotal: safeSubtotal,
         discount_total: 0,
@@ -520,7 +573,7 @@ export async function POST(request: Request) {
         customer_phone: order.customer_phone,
         customer_address: order.customer_address,
         location: location || null,
-        distance_km: Number(distanceKm || 0),
+        distance_km: Number(order.distance_km || 0),
         delivery_method: deliveryMethod || "delivery",
         items: orderItems.map((item) => ({
           ...item,

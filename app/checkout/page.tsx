@@ -31,24 +31,17 @@ type GeocodeResult = {
   display_name: string;
 };
 
-const DELIVERY_RATE_PER_KM = 671;
-const MIN_DELIVERY_FEE = 500;
-
-/*
- * Kama una coordinates halisi za Gamora unaweza kuziweka hapa.
- * Mfano:
- *
- * const GAMORA_LOCATION = {
- *   latitude: -6.7924,
- *   longitude: 39.2083,
- * };
- *
- * Kwa sasa mfumo utajaribu kutafuta Gamora automatically.
- */
-const GAMORA_LOCATION: Coordinates = {
-  latitude: -6.82669,
-  longitude: 39.27426,
+type DeliveryQuote = {
+  distanceKm: number;
+  distanceMeters: number | null;
+  durationSeconds: number | null;
+  deliveryFee: number;
+  provider: string;
+  pricingVersion: number;
+  quoteCreatedAt: string;
 };
+
+
 
 export default function CheckoutPage() {
   const router = useRouter();
@@ -75,6 +68,8 @@ export default function CheckoutPage() {
 
   const [distanceKm, setDistanceKm] = useState(0);
   const [deliveryFee, setDeliveryFee] = useState(0);
+  const [deliveryQuote, setDeliveryQuote] =
+    useState<DeliveryQuote | null>(null);
 
   const [customerLocation, setCustomerLocation] =
     useState<Coordinates | null>(null);
@@ -133,37 +128,11 @@ export default function CheckoutPage() {
     setSearchedLocationName("");
     setDistanceKm(0);
     setDeliveryFee(0);
+    setDeliveryQuote(null);
     setLocationMessage("");
   }
 
-  function calculateDeliveryFee(distance: number) {
-    if (
-      !Number.isFinite(distance) ||
-      distance <= 0
-    ) {
-      setDistanceKm(0);
-      setDeliveryFee(0);
-      return;
-    }
 
-    const roundedDistance =
-      Math.round(distance * 10) / 10;
-
-    const rawFee =
-      roundedDistance * DELIVERY_RATE_PER_KM;
-
-    const roundedFee =
-      Math.round(rawFee / 100) * 100;
-
-    setDistanceKm(roundedDistance);
-
-    setDeliveryFee(
-      Math.max(
-        MIN_DELIVERY_FEE,
-        roundedFee
-      )
-    );
-  }
 
   /*
    * Dar es Salaam delivery zone.
@@ -206,65 +175,7 @@ export default function CheckoutPage() {
     );
   }
 
-  async function getGamoraLocation(): Promise<Coordinates | null> {
-    if (GAMORA_LOCATION) {
-      return GAMORA_LOCATION;
-    }
 
-    try {
-      const query =
-        "Gamora, Kariakoo, Dar es Salaam, Tanzania";
-
-      const url =
-        "https://nominatim.openstreetmap.org/search" +
-        "?format=json" +
-        "&limit=1" +
-        "&q=" +
-        encodeURIComponent(query);
-
-      const response = await fetch(url, {
-        headers: {
-          Accept: "application/json",
-        },
-      });
-
-      if (!response.ok) {
-        return null;
-      }
-
-      const results =
-        (await response.json()) as GeocodeResult[];
-
-      if (!results.length) {
-        return null;
-      }
-
-      const latitude =
-        Number(results[0].lat);
-
-      const longitude =
-        Number(results[0].lon);
-
-      if (
-        !Number.isFinite(latitude) ||
-        !Number.isFinite(longitude)
-      ) {
-        return null;
-      }
-
-      return {
-        latitude,
-        longitude,
-      };
-    } catch (error) {
-      console.error(
-        "Gamora geocoding error:",
-        error
-      );
-
-      return null;
-    }
-  }
 
   async function findLocation(
     searchText: string
@@ -333,46 +244,63 @@ export default function CheckoutPage() {
     }
   }
 
-  async function calculateRoadDistance(
-    origin: Coordinates,
-    destination: Coordinates
-  ): Promise<number | null> {
-    try {
-      const coordinates =
-        `${origin.longitude},${origin.latitude};` +
-        `${destination.longitude},${destination.latitude}`;
 
-      const url =
-        `https://router.project-osrm.org/route/v1/driving/${coordinates}` +
-        "?overview=false";
 
-      const response = await fetch(url);
+  async function requestDeliveryQuote(
+    coordinates: Coordinates
+  ): Promise<DeliveryQuote> {
+    const response = await fetch("/api/delivery/quote", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      cache: "no-store",
+      body: JSON.stringify({
+        latitude: coordinates.latitude,
+        longitude: coordinates.longitude,
+      }),
+    });
 
-      if (!response.ok) {
-        return null;
-      }
+    const result = await response.json();
 
-      const data = await response.json();
-
-      const distanceMeters =
-        data?.routes?.[0]?.distance;
-
-      if (
-        typeof distanceMeters !== "number" ||
-        !Number.isFinite(distanceMeters)
-      ) {
-        return null;
-      }
-
-      return distanceMeters / 1000;
-    } catch (error) {
-      console.error(
-        "Road distance error:",
-        error
+    if (!response.ok) {
+      throw new Error(
+        result?.error || "Unable to calculate delivery fee."
       );
-
-      return null;
     }
+
+    const quote = result as DeliveryQuote;
+
+    if (
+      !Number.isFinite(quote.distanceKm) ||
+      !Number.isFinite(quote.deliveryFee) ||
+      typeof quote.provider !== "string"
+    ) {
+      throw new Error("Delivery quotation returned invalid data.");
+    }
+
+    setDeliveryQuote(quote);
+    setDistanceKm(quote.distanceKm);
+    setDeliveryFee(quote.deliveryFee);
+
+    if (quote.provider === "outside-dar") {
+      setLocationMessage(
+        "Location imepatikana • Nje ya Dar es Salaam — delivery fee TSh 0"
+      );
+    } else {
+      const minutes =
+        quote.durationSeconds !== null
+          ? Math.ceil(quote.durationSeconds / 60)
+          : null;
+
+      setLocationMessage(
+        `Road distance: ${quote.distanceKm.toFixed(1)} KM` +
+        (minutes !== null ? ` • Estimated time: ${minutes} min` : "") +
+        ` • Delivery fee: TSh ${quote.deliveryFee.toLocaleString("en-TZ")}`
+      );
+    }
+
+    return quote;
   }
 
   async function searchLocationAndCalculate() {
@@ -386,99 +314,41 @@ export default function CheckoutPage() {
     }
 
     setLocationLoading(true);
-    setLocationMessage(
-      "Inatafuta location duniani..."
-    );
+    setLocationMessage("Inatafuta location duniani...");
 
     try {
-      const result =
-        await findLocation(query);
+      const result = await findLocation(query);
 
       if (!result) {
+        setDeliveryQuote(null);
+        setDistanceKm(0);
+        setDeliveryFee(0);
         setLocationMessage("");
 
         alert(
           `Location "${query}" haijapatikana. Jaribu kuandika jina la eneo, mji, nchi au address kamili.`
         );
-
         return;
       }
 
-      setCustomerLocation(
-        result.coordinates
-      );
+      setCustomerLocation(result.coordinates);
+      setSearchedLocationName(result.name);
+      setAddress(result.name);
+      setLocationMessage("Location imepatikana. Inahesabu delivery quotation...");
 
-      setSearchedLocationName(
-        result.name
-      );
-
-      setAddress(
-        result.name
-      );
-
-      /*
-       * Outside Dar:
-       * allow checkout immediately with TSh 0 delivery fee.
-       */
-      if (!isInsideDarEsSalaam(result.coordinates)) {
-        setDistanceKm(0);
-        setDeliveryFee(0);
-
-        setLocationMessage(
-          `Location imepatikana • ${result.name} • Nje ya Dar es Salaam — delivery fee TSh 0`
-        );
-
-        return;
-      }
-
-      /*
-       * Inside Dar:
-       * calculate actual road distance and delivery fee.
-       */
-      const gamora =
-        await getGamoraLocation();
-
-      if (!gamora) {
-        setLocationMessage("");
-
-        alert(
-          "Location ya Gamora haijapatikana kwenye ramani."
-        );
-
-        return;
-      }
-
-      const distance =
-        await calculateRoadDistance(
-          gamora,
-          result.coordinates
-        );
-
-      if (distance === null) {
-        setLocationMessage("");
-
-        alert(
-          "Location imepatikana lakini mfumo umeshindwa kupata umbali wa barabara. Jaribu tena."
-        );
-
-        return;
-      }
-
-      calculateDeliveryFee(distance);
-
-      setLocationMessage(
-        `Location imepatikana • ${(Math.round(distance * 10) / 10).toFixed(1)} KM kutoka Gamora`
-      );
+      await requestDeliveryQuote(result.coordinates);
     } catch (error) {
-      console.error(
-        "Location calculation error:",
-        error
-      );
+      console.error("Delivery quotation error:", error);
 
+      setDeliveryQuote(null);
+      setDistanceKm(0);
+      setDeliveryFee(0);
       setLocationMessage("");
 
       alert(
-        "Kuna tatizo wakati wa kutafuta location."
+        error instanceof Error
+          ? error.message
+          : "Imeshindikana kuhesabu delivery fee. Jaribu tena."
       );
     } finally {
       setLocationLoading(false);
@@ -487,31 +357,21 @@ export default function CheckoutPage() {
 
   function useMyLocation() {
     if (!navigator.geolocation) {
-      alert(
-        "Browser yako haisapoti location."
-      );
+      alert("Browser yako haisapoti location.");
       return;
     }
 
     setLocationLoading(true);
-    setLocationMessage(
-      "Inatafuta location yako duniani..."
-    );
+    setLocationMessage("Inatafuta location yako duniani...");
 
     navigator.geolocation.getCurrentPosition(
       async (position) => {
         const coordinates: Coordinates = {
-          latitude:
-            position.coords.latitude,
-          longitude:
-            position.coords.longitude,
+          latitude: position.coords.latitude,
+          longitude: position.coords.longitude,
         };
 
         try {
-          /*
-           * Reverse geocode GPS coordinates so the
-           * customer gets a real readable address.
-           */
           const reverseUrl =
             "https://nominatim.openstreetmap.org/reverse" +
             "?format=json" +
@@ -521,110 +381,44 @@ export default function CheckoutPage() {
             "&lon=" +
             encodeURIComponent(String(coordinates.longitude));
 
-          const reverseResponse =
-            await fetch(reverseUrl, {
-              headers: {
-                Accept: "application/json",
-              },
-            });
+          const reverseResponse = await fetch(reverseUrl, {
+            headers: {
+              Accept: "application/json",
+            },
+          });
 
           let locationName =
             `${coordinates.latitude.toFixed(5)}, ${coordinates.longitude.toFixed(5)}`;
 
           if (reverseResponse.ok) {
-            const reverseData =
-              await reverseResponse.json();
+            const reverseData = await reverseResponse.json();
 
             if (
-              typeof reverseData?.display_name ===
-              "string" &&
+              typeof reverseData?.display_name === "string" &&
               reverseData.display_name.trim()
             ) {
-              locationName =
-                reverseData.display_name;
+              locationName = reverseData.display_name;
             }
           }
 
-          setCustomerLocation(
-            coordinates
-          );
+          setCustomerLocation(coordinates);
+          setSearchedLocationName(locationName);
+          setAddress(locationName);
+          setLocationMessage("Location imepatikana. Inahesabu delivery quotation...");
 
-          setSearchedLocationName(
-            locationName
-          );
-
-          setAddress(
-            locationName
-          );
-
-          /*
-           * Outside Dar:
-           * no road-distance calculation.
-           * Customer can continue checkout with TSh 0 delivery.
-           */
-          if (!isInsideDarEsSalaam(coordinates)) {
-            setDistanceKm(0);
-            setDeliveryFee(0);
-
-            setLocationMessage(
-              `Location yako imepatikana • ${locationName} • Nje ya Dar es Salaam — delivery fee TSh 0`
-            );
-
-            return;
-          }
-
-          /*
-           * Inside Dar:
-           * calculate actual road distance from Gamora.
-           */
-          const gamora =
-            await getGamoraLocation();
-
-          if (!gamora) {
-            setLocationMessage("");
-
-            alert(
-              "Location ya Gamora haijapatikana kwenye ramani."
-            );
-
-            return;
-          }
-
-          const distance =
-            await calculateRoadDistance(
-              gamora,
-              coordinates
-            );
-
-          if (distance === null) {
-            setLocationMessage("");
-
-            alert(
-              "Location yako imepatikana lakini mfumo umeshindwa kupata umbali wa barabara. Jaribu tena."
-            );
-
-            return;
-          }
-
-          setSearchedLocationName(
-            locationName
-          );
-
-          calculateDeliveryFee(distance);
-
-          setLocationMessage(
-            `Location yako imepatikana • ${(Math.round(distance * 10) / 10).toFixed(1)} KM kutoka Gamora`
-          );
+          await requestDeliveryQuote(coordinates);
         } catch (error) {
-          console.error(
-            "GPS location error:",
-            error
-          );
+          console.error("GPS delivery quotation error:", error);
 
+          setDeliveryQuote(null);
+          setDistanceKm(0);
+          setDeliveryFee(0);
           setLocationMessage("");
 
           alert(
-            "Location imepatikana lakini imeshindikana kuikamilisha. Jaribu tena."
+            error instanceof Error
+              ? error.message
+              : "Location imepatikana lakini delivery quotation imeshindikana. Jaribu tena."
           );
         } finally {
           setLocationLoading(false);
@@ -701,12 +495,9 @@ export default function CheckoutPage() {
         return;
       }
 
-      if (
-        isInsideDarEsSalaam(customerLocation) &&
-        distanceKm <= 0
-      ) {
+      if (!deliveryQuote) {
         alert(
-          "Tafuta location tena ili mfumo upate umbali na delivery fee."
+          "Tafuta location tena ili mfumo upate delivery quotation."
         );
         return;
       }
@@ -764,6 +555,11 @@ export default function CheckoutPage() {
           ? 0
           : deliveryFee,
 
+      deliveryQuote:
+        deliveryMethod === "pickup"
+          ? null
+          : deliveryQuote,
+
       deliveryMethod,
 
       items: cart.map((item) => ({
@@ -801,6 +597,34 @@ export default function CheckoutPage() {
 
       const result =
         await response.json();
+
+      if (
+        response.status === 409 &&
+        result?.deliveryQuote
+      ) {
+        const updatedQuote = result.deliveryQuote as DeliveryQuote;
+
+        setDeliveryQuote(updatedQuote);
+        setDistanceKm(updatedQuote.distanceKm);
+        setDeliveryFee(updatedQuote.deliveryFee);
+
+        const minutes =
+          updatedQuote.durationSeconds !== null
+            ? Math.ceil(updatedQuote.durationSeconds / 60)
+            : null;
+
+        setLocationMessage(
+          `Updated road distance: ${updatedQuote.distanceKm.toFixed(1)} KM` +
+          (minutes !== null ? ` • Estimated time: ${minutes} min` : "") +
+          ` • Updated delivery fee: TSh ${updatedQuote.deliveryFee.toLocaleString("en-TZ")}`
+        );
+
+        alert(
+          result?.error ||
+          "Delivery fee updated. Please review it and submit your order again."
+        );
+        return;
+      }
 
       if (!response.ok) {
         throw new Error(
@@ -1463,9 +1287,10 @@ export default function CheckoutPage() {
                 );
                 setDistanceKm(0);
                 setDeliveryFee(0);
-                setCustomerLocation(
-                  null
-                );
+                setDeliveryQuote(null);
+                setCustomerLocation(null);
+                setSearchedLocationName("");
+                setLocationMessage("");
               }}
               className={`rounded-lg border-2 p-3 text-xs font-bold transition ${
                 deliveryMethod ===

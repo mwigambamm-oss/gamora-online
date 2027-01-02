@@ -2563,7 +2563,6 @@ export default function HomePage() {
           title={language === "sw" ? "Duka" : "Shop"}
           links={[
             [language === "sw" ? "Makundi" : "Categories", "#categories"],
-            [language === "sw" ? "Bidhaa Mpya" : "New Arrivals", "#new-arrivals"],
             [language === "sw" ? "Ofa" : "Deals", "#flash-sales"],
             [language === "sw" ? "Zinazouzwa Sana" : "Best Sellers", "#best-sellers"],
           ]}
@@ -2575,7 +2574,6 @@ export default function HomePage() {
         <FooterColumn
           title={language === "sw" ? "Mteja" : "Customer"}
         links={[
-          [language === "sw" ? "Gamora Akaunti" : "Gamora Account", "/account"],
           [language === "sw" ? "Oda Zangu" : "My Orders", "/orders"],
           [language === "sw" ? "Wishlist" : "Wishlist", "/wishlist"],
           [language === "sw" ? "Cart" : "Cart", "/cart"],
@@ -2586,13 +2584,10 @@ export default function HomePage() {
       {/* SHOPPING GUIDE */}
       <div className="translate-x-0">
         <h3 className="text-[10px] font-bold leading-4 sm:text-sm sm:font-black">
-          {language === "sw" ? "Shopping Guide" : "Shopping Guide"}
+          {language === "sw" ? "Msaada" : "Help"}
         </h3>
 
         <div className="mt-1 space-y-1 text-[9px] leading-3.5 text-[#26332C] sm:mt-4 sm:space-y-3 sm:text-xs sm:leading-normal">
-          <a href="/all-products" className="block whitespace-nowrap !text-[#26332C] text-[8px] leading-3 hover:!text-[#374151] sm:text-xs">Shop All Products</a>
-          <a href="/login" className="block whitespace-nowrap !text-[#26332C] text-[8px] leading-3 hover:!text-[#374151] sm:text-xs">Login</a>
-          <a href="/register" className="block whitespace-nowrap !text-[#26332C] text-[8px] leading-3 hover:!text-[#374151] sm:text-xs">Sign Up</a>
           <a href="/become-a-seller" className="block whitespace-nowrap font-semibold !text-[#0F766E] text-[8px] leading-3 hover:!text-[#0D6B63] sm:text-xs">Become a Seller</a>
           <a href="/help" className="block whitespace-nowrap !text-[#26332C] text-[8px] leading-3 hover:!text-[#374151] sm:text-xs">
             {language === "sw" ? "Jinsi ya Kuagiza" : "How to Buy"}
@@ -2600,14 +2595,6 @@ export default function HomePage() {
 
           <a href="/delivery" className="block !text-[#26332C] hover:!text-[#374151]">
             Delivery
-          </a>
-
-          <a href="/terms" className="block !text-[#26332C] hover:!text-[#374151]">
-            {language === "sw" ? "Masharti na Vigezo" : "Terms & Conditions"}
-          </a>
-
-          <a href="/about" className="block !text-[#26332C] hover:!text-[#374151]">
-            {language === "sw" ? "Kuhusu Sisi" : "About Us"}
           </a>
 
           <a href="/contact" className="block !text-[#26332C] hover:!text-[#374151]">
@@ -2836,7 +2823,18 @@ export default function HomePage() {
 
     </div>
 
-    <div className="block mt-1 border-t border-[#DDEBE3] pt-2 text-center text-[8px] text-[#26332C] sm:mt-2 sm:pt-2 sm:text-[10px]">
+    <div className="mt-1 border-t border-[#DDEBE3] pt-2 text-center text-[8px] text-[#26332C] sm:mt-2 sm:pt-2 sm:text-[10px]">
+      <div className="mb-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+        <a href="/terms" className="hover:underline">
+          {language === "sw" ? "Masharti na Vigezo" : "Terms & Conditions"}
+        </a>
+        <a href="/privacy" className="hover:underline">
+          {language === "sw" ? "Sera ya Faragha" : "Privacy Policy"}
+        </a>
+        <a href="/about" className="hover:underline">
+          {language === "sw" ? "Kuhusu Sisi" : "About Us"}
+        </a>
+      </div>
       © {new Date().getFullYear()} Gamora Online. All rights reserved.
     </div>
 

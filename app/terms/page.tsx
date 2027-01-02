@@ -69,39 +69,39 @@ export default function TermsPage() {
 
     ordersTitle: "2. Orders",
     orders:
-      "Orders placed through the tovuti may be reviewed before confirmation. GAMORA ONLINE may contact the customer if additional information is required.",
+      "Orders placed through the website may be reviewed before confirmation. GAMORA ONLINE may contact customers if additional information is required.",
 
     priceTitle: "3. Product Prices",
     price:
-      "Prices displayed on the tovuti may change. The price shown at the time of order confirmation will normally apply, except in cases of obvious system or pricing errors.",
+      "Product prices displayed on the website may change. The price shown at the time of order confirmation will normally apply, except in cases of obvious system or pricing errors.",
 
     paymentTitle: "4. Payments",
     payment:
-      "Payment methods displayed during malipo are the available methods for the order. Customers are responsible for ensuring that payment information is accurate and secure.",
+      "The payment methods displayed during checkout are the available options for the order. Customers are responsible for ensuring that their payment information is accurate and secure.",
 
     deliveryTitle: "5. Delivery",
     delivery:
-      "Delivery charges may be calculated based on the customer's umbali and location. Delivery times may vary depending on location, msongamano wa magari, weather and other transportation factors.",
+      "Delivery charges may be calculated based on the distance to the customer's location. Delivery times may vary depending on location, traffic conditions, weather and other transportation factors.",
 
     productsTitle: "6. Products",
     products:
-      "We aim to keep product information, images, prices and upatikanaji wa bidhaa levels accurate. However, minor differences may occur between product images and actual products.",
+      "We aim to keep product information, images, prices and product availability accurate. However, minor differences may occur between product images and actual products.",
 
     cancellationTitle: "7. Order Changes and Service Usage",
     cancellation:
-      "Cancellation or marejesho requests will be handled according to the order status and the applicable product policy. Customers should contact GAMORA ONLINE as soon as possible.",
+      "Order cancellation and return requests will be handled according to the order status and the applicable product policy. Customers should contact GAMORA ONLINE as soon as possible.",
 
     conductTitle: "8. Website Use",
     conduct:
-      "Customers must not use the tovuti for illegal activities, fraud, damaging the system or attempting to access information without authorization.",
+      "Customers must not use the website for illegal activities, fraud, damaging the system or attempting to access information without authorization.",
 
     changesTitle: "9. Changes to These Terms",
     changes:
-      "GAMORA ONLINE may update these terms when necessary. The latest version will be published on the tovuti.",
+      "GAMORA ONLINE may update these terms when necessary. The latest version will be published on the website.",
 
     contactTitle: "10. Contact",
     contact:
-      "For questions regarding these terms, contact us through phone, WhatsApp or other official contact channels provided on the tovuti.",
+      "For questions regarding these terms, contact us by phone, WhatsApp or through the other official contact channels provided on our website.",
   };
 
   const t = language === "sw" ? sw : en;

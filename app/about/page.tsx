@@ -1,6 +1,17 @@
 "use client";
 
 import { useLanguage } from "@/components/providers/LanguageProvider";
+import {
+  Target,
+  Rocket,
+  ShoppingBag,
+  PackageCheck,
+  Headset,
+  MapPin,
+  Phone,
+  MessageCircle,
+} from "lucide-react";
+
 
 
 export default function AboutPage() {
@@ -67,7 +78,7 @@ export default function AboutPage() {
 
       {/* TOP BAR */}
       <div className="bg-sky-950 px-4 py-2 text-center text-sm text-white">
-        🌊 GAMORA ONLINE • Kariakoo, Dar es Salaam
+        {/* Brand location */}<span className="inline-flex items-center gap-2"><MapPin size={15} /> GAMORA ONLINE • Kariakoo, Dar es Salaam</span>
       </div>
 
       {/* HEADER */}
@@ -92,7 +103,7 @@ export default function AboutPage() {
                   : "bg-slate-100 text-slate-700"
               }`}
             >
-              🇹🇿 SW
+              SW
             </button>
 
             <button
@@ -103,7 +114,7 @@ export default function AboutPage() {
                   : "bg-slate-100 text-slate-700"
               }`}
             >
-              🇬🇧 EN
+              EN
             </button>
 
           </div>
@@ -114,9 +125,7 @@ export default function AboutPage() {
       <section className="bg-gradient-to-br from-sky-950 via-sky-800 to-cyan-600">
         <div className="mx-auto max-w-5xl px-4 py-8 text-center text-white">
 
-          <div className="mb-5 text-6xl">
-            🌊
-          </div>
+          <div className="mb-5 flex justify-center"><ShoppingBag size={54} strokeWidth={1.6} /></div>
 
           <p className="font-bold text-sky-200">
             {t.badge}
@@ -139,7 +148,7 @@ export default function AboutPage() {
         <div className="grid gap-6 md:grid-cols-2">
 
           <div className="rounded-2xl bg-white p-4 shadow-sm">
-            <div className="text-4xl">🎯</div>
+            <div className="inline-flex rounded-xl bg-sky-50 p-3 text-sky-700"><Target size={30} strokeWidth={1.8} /></div>
 
             <h2 className="mt-5 text-lg font-black">
               {t.missionTitle}
@@ -151,7 +160,7 @@ export default function AboutPage() {
           </div>
 
           <div className="rounded-2xl bg-white p-4 shadow-sm">
-            <div className="text-4xl">🚀</div>
+            <div className="inline-flex rounded-xl bg-sky-50 p-3 text-sky-700"><Rocket size={30} strokeWidth={1.8} /></div>
 
             <h2 className="mt-5 text-lg font-black">
               {t.visionTitle}
@@ -184,7 +193,7 @@ export default function AboutPage() {
           <div className="mt-10 grid gap-6 md:grid-cols-3">
 
             <div className="rounded-2xl bg-white p-7 text-center shadow-sm">
-              <div className="text-5xl">🛍️</div>
+              <div className="flex justify-center text-sky-700"><ShoppingBag size={40} strokeWidth={1.7} /></div>
 
               <h3 className="mt-5 text-base font-medium">
                 {t.quality}
@@ -196,7 +205,7 @@ export default function AboutPage() {
             </div>
 
             <div className="rounded-2xl bg-white p-7 text-center shadow-sm">
-              <div className="text-5xl">📦</div>
+              <div className="flex justify-center text-sky-700"><PackageCheck size={40} strokeWidth={1.7} /></div>
 
               <h3 className="mt-5 text-base font-medium">
                 {t.delivery}
@@ -208,7 +217,7 @@ export default function AboutPage() {
             </div>
 
             <div className="rounded-2xl bg-white p-7 text-center shadow-sm">
-              <div className="text-5xl">💬</div>
+              <div className="flex justify-center text-sky-700"><Headset size={40} strokeWidth={1.7} /></div>
 
               <h3 className="mt-5 text-base font-medium">
                 {t.support}
@@ -230,7 +239,7 @@ export default function AboutPage() {
 
         <div className="rounded-2xl bg-white p-4 text-center shadow-sm md:p-12">
 
-          <div className="text-5xl">📍</div>
+          <div className="flex justify-center text-sky-700"><MapPin size={38} strokeWidth={1.7} /></div>
 
           <h2 className="mt-5 text-lg font-black">
             {t.location}
@@ -241,7 +250,7 @@ export default function AboutPage() {
           </p>
 
           <p className="mt-2 text-slate-600">
-            ☎️ {t.phone}: +255 798 555 221
+            <Phone size={17} className="mr-2 inline-block text-sky-700" /> {t.phone}: +255 798 555 221
           </p>
 
           <div className="mt-7">
@@ -252,7 +261,7 @@ export default function AboutPage() {
               rel="noreferrer"
               className="inline-block rounded-lg bg-green-600 px-7 py-4 font-black text-white hover:bg-green-700"
             >
-              💬 WhatsApp GAMORA ONLINE
+              <MessageCircle size={19} className="mr-2 inline-block" /> WhatsApp GAMORA ONLINE
             </a>
 
           </div>
@@ -274,7 +283,7 @@ export default function AboutPage() {
         </p>
 
         <p className="mt-1 text-sm">
-          ☎️ +255 798 555 221
+          <Phone size={15} className="mr-1 inline-block" /> +255 798 555 221
         </p>
 
         <a

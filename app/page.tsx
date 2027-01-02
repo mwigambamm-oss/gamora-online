@@ -2710,12 +2710,6 @@ export default function HomePage() {
 
     </div>
 
-    {/* MOBILE COPYRIGHT */}
-    <div className="mt-2 border-t border-[#DDEBE3] pt-2 pb-2 text-center sm:hidden">
-      <p className="text-[10px] font-medium text-[#26332C]">
-        © {new Date().getFullYear()} Gamora Online. All rights reserved.
-      </p>
-    </div>
 
     {/* SELL ON GAMORA */}
     <div className="hidden sm:block rounded-xl border border-orange-300/20 bg-[#6B756E]/10 p-5">
@@ -2823,8 +2817,8 @@ export default function HomePage() {
 
     </div>
 
-    <div className="mt-1 border-t border-[#DDEBE3] pt-2 text-center text-[8px] text-[#26332C] sm:mt-2 sm:pt-2 sm:text-[10px]">
-      <div className="mb-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-1">
+    <div className="mt-1 border-t border-[#DDEBE3] pt-2 text-center text-[10px] text-[#26332C] sm:mt-2 sm:pt-2 sm:text-[10px]">
+      <div className="mb-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-2 text-[10px] font-medium sm:text-[10px]">
         <a href="/terms" className="hover:underline">
           {language === "sw" ? "Masharti na Vigezo" : "Terms & Conditions"}
         </a>
